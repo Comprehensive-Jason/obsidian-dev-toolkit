@@ -20,6 +20,12 @@
     "reports. Add an override once a patched deepmerge exists, or drop this note once neither chain depends on it."
   ],
   "pins": {
+    "@babel/core": {
+      "section": "devDependencies",
+      "why": "babel-preset-solid, which the solid build feature compiles with, declares peer @babel/core ^7.0.0, so the dev copy this repository builds and tests with stays on Babel 7. The peer range keeps admitting ^8.0.0 for consumers that never compile Solid. Move to a caret on the latest Babel when babel-preset-solid admits Babel 8.",
+      "check": "npm view babel-preset-solid@latest peerDependencies.@babel/core",
+      "expect": "^7.0.0"
+    },
     "katex": {
       "section": "overrides",
       "why": "https://github.com/advisories/GHSA-238p-pmpm-9mq7 affects KaTeX before 0.18.2. micromark-extension-math 3.1.0 still requests ^0.16.0; retain the patched override until upstream admits it.",
@@ -31,6 +37,12 @@
       "why": "https://github.com/advisories/GHSA-4p3w-j4w9-5jqw affects Moment before 2.31.0. eslint-plugin-obsidianmd installs obsidian 1.12.3, which pins Moment 2.29.4; retain the patched override until that chain updates.",
       "check": "npm view eslint-plugin-obsidianmd@latest dependencies.obsidian",
       "expect": "1.12.3"
+    },
+    "solid-js": {
+      "section": "devDependencies",
+      "why": "babel-preset-solid, which the solid build feature compiles with, declares peerOptional solid-js ^1.9.16, so the dev copy the solid feature fixture builds with stays on Solid 1. Move to a caret on the latest Solid when babel-preset-solid admits Solid 2.",
+      "check": "npm view babel-preset-solid@latest peerDependencies.solid-js",
+      "expect": "^1.9.16"
     }
   }
 }
