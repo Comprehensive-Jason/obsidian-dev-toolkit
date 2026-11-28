@@ -541,6 +541,65 @@ const STUBBED_GLOBAL_NAMES: readonly string[] = [
 const REPORTED_STACK_FRAME_COUNT = 4;
 
 /**
+ * Builds the tracking wrapper of one host global from the real one.
+ */
+type TrackGlobal = (hostGlobal: unknown, resources: MobileContextResources) => unknown;
+
+/**
+ * What a bundle opened in one check through the host's real web globals: its ports, channels and timers.
+ *
+ * Those globals are Node's own, so what the bundle opens holds the host process open, not the sandbox. A `MessagePort`
+ * with an `onmessage` handler is ref'd until it is closed, so a `React` build's scheduler kept every `rollup`, `vite` and
+ * `webpack` production build alive after `main.js` was written.
+ */
+class MobileContextResources {
+  private readonly closers: (() => void)[] = [];
+  private isDisposed = false;
+
+  /**
+   * Records how to close one resource, closing it at once when the check is already over: a microtask the bundle queued
+   * can still open one after {@link dispose}.
+   *
+   * @param close - Closes the resource.
+   */
+  public add(close: () => void): void {
+    if (this.isDisposed) {
+      close();
+      return;
+    }
+    this.closers.push(close);
+  }
+
+  /**
+   * Closes every recorded resource.
+   */
+  public dispose(): void {
+    this.isDisposed = true;
+    for (const close of this.closers.splice(0)) {
+      close();
+    }
+  }
+}
+
+/**
+ * The shared web globals that can hold the host process open, each handed to the bundle through a tracking wrapper: a
+ * constructor whose instances {@link MobileContextResources} closes, or a timer function whose handles it clears.
+ */
+const TRACKED_GLOBALS: Readonly<Partial<Record<string, TrackGlobal>>> = {
+  BroadcastChannel: (hostGlobal, resources) =>
+    trackConstructions(hostGlobal as DomInterfaceConstructor, resources, (channel) => {
+      (channel as BroadcastChannel).close();
+    }),
+  MessageChannel: (hostGlobal, resources) =>
+    trackConstructions(hostGlobal as DomInterfaceConstructor, resources, (channel) => {
+      (channel as MessageChannel).port1.close();
+      (channel as MessageChannel).port2.close();
+    }),
+  setInterval: trackTimers,
+  setTimeout: trackTimers
+};
+
+/**
  * Asserts that a production `main.js` loads on Obsidian mobile, unless the plugin's built `manifest.json` says it is
  * desktop-only, the check is turned off, or the build is a development one. Every bundler adapter calls it once the
  * output folder is complete.
@@ -569,9 +628,10 @@ export async function assertMainJsLoadsOnMobile(params: AssertMainJsLoadsOnMobil
  */
 export function assertMobileLoadableBundle(params: AssertMobileLoadableBundleParams): void {
   const { bundlePath, bundleSource } = params;
+  const resources = new MobileContextResources();
 
   try {
-    runInContext(bundleSource, createMobileContext(), { filename: bundlePath });
+    runInContext(bundleSource, createMobileContext(resources), { filename: bundlePath });
   } catch (error) {
     throw new Error(
       `The bundle \`${bundlePath}\` cannot load on Obsidian mobile.\n\n`
@@ -584,6 +644,10 @@ export function assertMobileLoadableBundle(params: AssertMobileLoadableBundlePar
         + 'global a phone does have, pass `shouldCheckMobileLoad: false` to the builder and report it.',
       { cause: error }
     );
+  } finally {
+    // The check asserts only that the top level survives, so nothing the bundle scheduled needs to run. Left alone, a
+    // port it opened (`React`'s scheduler sets `port1.onmessage` at load) keeps the build process alive forever.
+    resources.dispose();
   }
 }
 
@@ -624,14 +688,18 @@ function createDomInterface(definition: DomInterfaceDefinition, parent: DomInter
 /**
  * Builds the `node:vm` context that stands in for Obsidian mobile.
  *
+ * @param resources - Records the ports, channels and timers the bundle opens, so the check can close them.
  * @returns The `node:vm` context standing in for a phone.
  */
-function createMobileContext(): object {
+function createMobileContext(resources: MobileContextResources): object {
   // eslint-disable-next-line obsidianmd/no-global-this -- Build-time Node code, not plugin code: it hands Node's real web globals over.
   const nodeGlobals = globalThis as Record<string, unknown>;
   // A name the running Node lacks is simply left out, as if the webview lacked it too.
   const sandbox: Record<string, unknown> = Object.fromEntries([
-    ...SHARED_WEB_GLOBAL_NAMES.filter((name) => Object.hasOwn(nodeGlobals, name)).map((name): [string, unknown] => [name, nodeGlobals[name]]),
+    ...SHARED_WEB_GLOBAL_NAMES.filter((name) => Object.hasOwn(nodeGlobals, name)).map((name): [string, unknown] => [
+      name,
+      TRACKED_GLOBALS[name]?.(nodeGlobals[name], resources) ?? nodeGlobals[name]
+    ]),
     ...STUBBED_GLOBAL_NAMES.map((name): [string, unknown] => [name, createMobileStub()])
   ]);
   defineDomInterfaces(sandbox);
@@ -791,4 +859,50 @@ function requireLikeMobile(moduleId: string): unknown {
  */
 function toMobileStubPrimitive(hint: string): number | string {
   return hint === 'number' ? 0 : '';
+}
+
+/**
+ * Builds a subclass of a host constructor, named as it is, whose every instance is recorded for closing.
+ *
+ * @param hostConstructor - The host's real constructor.
+ * @param resources - Records each instance.
+ * @param close - Closes one instance.
+ * @returns The subclass.
+ */
+function trackConstructions(
+  hostConstructor: DomInterfaceConstructor,
+  resources: MobileContextResources,
+  close: (instance: object) => void
+): DomInterfaceConstructor {
+  return {
+    // A computed key keeps the host's name, so `MessageChannel.name` is `'MessageChannel'`, as in a webview.
+    [hostConstructor.name]: class extends hostConstructor {
+      public constructor(...arguments_: never[]) {
+        super(...arguments_);
+        resources.add(() => {
+          close(this);
+        });
+      }
+    }
+  }[hostConstructor.name] as DomInterfaceConstructor;
+}
+
+/**
+ * Wraps a host timer function (`setTimeout` or `setInterval`) so every handle it returns is recorded for clearing.
+ *
+ * @param hostTimer - The host's real timer function.
+ * @param resources - Records each handle.
+ * @returns The wrapper.
+ */
+function trackTimers(hostTimer: unknown, resources: MobileContextResources): (...arguments_: unknown[]) => unknown {
+  const timer = hostTimer as (...arguments_: unknown[]) => NodeJS.Timeout;
+  return (...arguments_: unknown[]): unknown => {
+    const handle = timer(...arguments_);
+    resources.add(() => {
+      // `clearTimeout` clears an interval too.
+      // eslint-disable-next-line obsidianmd/prefer-window-timers -- Build-time Node code, not plugin code: there is no `window`, and the handle is Node's.
+      clearTimeout(handle);
+    });
+    return handle;
+  };
 }
