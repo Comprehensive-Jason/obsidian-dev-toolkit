@@ -1,3 +1,4 @@
+import { sleep } from '@mnaoumov/typescript-lib/async';
 import {
   mkdtemp,
   rm,
@@ -138,6 +139,65 @@ describe('assertMobileLoadableBundle', () => {
     expect(message).toContain('randomFillSync');
     expect(message).toContain('isDesktopOnly');
     expect(message).toContain('shouldCheckMobileLoad: false');
+  });
+
+  describe('what the bundle opens through the host globals', () => {
+    const LEAKY_TOP_LEVEL = 'var channel = new MessageChannel(); channel.port1.onmessage = function () {};'
+      + ' var broadcast = new BroadcastChannel("leak"); broadcast.onmessage = function () {};'
+      + ' setInterval(function () {}, 1000); setTimeout(function () {}, 60000);';
+
+    function countActiveResources(): Record<string, number> {
+      const counts: Record<string, number> = {};
+      for (const resource of process.getActiveResourcesInfo()) {
+        counts[resource] = (counts[resource] ?? 0) + 1;
+      }
+      return counts;
+    }
+
+    // A closed port leaves `getActiveResourcesInfo()` only once the event loop has turned, so the count is polled.
+    const SETTLE_BUDGET_IN_MILLISECONDS = 2000;
+    const SETTLE_POLL_IN_MILLISECONDS = 10;
+
+    function countLeaks(before: Record<string, number>): Record<string, number> {
+      const after = countActiveResources();
+      const leaks: Record<string, number> = {};
+      for (const resource of ['MessagePort', 'Timeout']) {
+        const leaked = (after[resource] ?? 0) - (before[resource] ?? 0);
+        if (leaked > 0) {
+          leaks[resource] = leaked;
+        }
+      }
+      return leaks;
+    }
+
+    async function expectNoLeak(before: Record<string, number>): Promise<void> {
+      const deadline = Date.now() + SETTLE_BUDGET_IN_MILLISECONDS;
+      // Sleep before the first count too, so a microtask the bundle queued has run by then.
+      do {
+        await sleep({ milliseconds: SETTLE_POLL_IN_MILLISECONDS });
+      } while (Object.keys(countLeaks(before)).length > 0 && Date.now() < deadline);
+      expect(countLeaks(before)).toEqual({});
+    }
+
+    it('closes the ports and channels and clears the timers once the check passes, so the build can exit', async () => {
+      const before = countActiveResources();
+      loadBundle(`"use strict"; ${LEAKY_TOP_LEVEL} if (MessageChannel.name !== "MessageChannel") { throw new Error("name"); }`);
+      await expectNoLeak(before);
+    });
+
+    it('cleans up when the check fails too', async () => {
+      const before = countActiveResources();
+      expect(() => {
+        loadBundle(`"use strict"; ${LEAKY_TOP_LEVEL} throw new Error("late failure");`);
+      }).toThrow(/late failure/);
+      await expectNoLeak(before);
+    });
+
+    it('closes what a queued microtask opens after the check is over', async () => {
+      const before = countActiveResources();
+      loadBundle(`"use strict"; Promise.resolve().then(function () { ${LEAKY_TOP_LEVEL} });`);
+      await expectNoLeak(before);
+    });
   });
 
   it('reports a thrown non-error value as it is', () => {
