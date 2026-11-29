@@ -66,7 +66,12 @@ interface ApiVersionManifest {
 }
 
 const RULE_ID = 'obsidianmd/no-unsupported-api';
-const REPORT_VERSION_REGEX = / requires Obsidian v(?<version>\d+\.\d+\.\d+(?:-[\w.]+)?), but minAppVersion is 0\.0\.0\.$/;
+/**
+ * The rule's reports that name the version an API needs. Since `eslint-plugin-obsidianmd` 0.6.0 each names its fix
+ * after the version (`Raise minAppVersion to ...`), and which fix it names picks the message id.
+ */
+const VERSION_MESSAGE_IDS = new Set(['apiNotAvailable', 'apiNotAvailableCheck', 'apiNotAvailableRaise']);
+const REPORT_VERSION_REGEX = / requires Obsidian v(?<version>\d+\.\d+\.\d+(?:-[\w.]+)?), but minAppVersion is 0\.0\.0\.(?: |$)/;
 const SOURCE_FILES = ['src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'];
 
 /**
@@ -139,7 +144,7 @@ export async function analyzePluginApiVersion(options: AnalyzePluginApiVersionOp
 }
 
 function getReportedVersion(message: Linter.LintMessage): null | string {
-  return message.ruleId === RULE_ID && message.messageId === 'apiNotAvailable'
+  return message.ruleId === RULE_ID && message.messageId !== undefined && VERSION_MESSAGE_IDS.has(message.messageId)
     ? REPORT_VERSION_REGEX.exec(message.message)?.groups?.['version'] ?? null
     : null;
 }

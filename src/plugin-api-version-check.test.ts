@@ -28,7 +28,7 @@ vi.mock('eslint', () => ({
 vi.mock('node:fs/promises', () => ({ readFile: vi.fn() }));
 vi.mock('@mnaoumov/typescript-dev-toolkit/root', () => ({ getRootFolder: mockGetRootFolder }));
 
-function results(versions: string[]): ESLint.LintResult[] {
+function results(versions: string[], messageId = 'apiNotAvailable'): ESLint.LintResult[] {
   return [{
     errorCount: versions.length,
     fatalErrorCount: 0,
@@ -38,8 +38,8 @@ function results(versions: string[]): ESLint.LintResult[] {
     messages: versions.map((version) => ({
       column: 2,
       line: 3,
-      message: `'App.api' requires Obsidian v${version}, but minAppVersion is 0.0.0.`,
-      messageId: 'apiNotAvailable',
+      message: `'App.api' requires Obsidian v${version}, but minAppVersion is 0.0.0. Raise minAppVersion to ${version}.`,
+      messageId,
       ruleId: 'obsidianmd/no-unsupported-api',
       severity: 2
     })),
@@ -65,6 +65,20 @@ describe('analyzePluginApiVersion', () => {
     const report = await analyzePluginApiVersion();
     expect(report.summary).toContain('Raise minAppVersion');
     expect(report.apiUsages[0]).toContain('/project/src/main.ts:3:2:');
+  });
+
+  it.each(['apiNotAvailable', 'apiNotAvailableCheck', 'apiNotAvailableRaise'])('should read the version from a %s report', async (messageId) => {
+    mockLintFiles.mockResolvedValue(results(['1.4.0', '1.10.0'], messageId));
+    expect(await analyzePluginApiVersion()).toMatchObject({ requiredMinAppVersion: '1.10.0' });
+  });
+
+  it('should read a report without the fix sentence', async () => {
+    const scan = results(['1.2.0']);
+    for (const result of scan) {
+      result.messages = result.messages.map((message) => ({ ...message, message: '\'App.api\' requires Obsidian v1.2.0, but minAppVersion is 0.0.0.' }));
+    }
+    mockLintFiles.mockResolvedValue(scan);
+    expect(await analyzePluginApiVersion()).toMatchObject({ requiredMinAppVersion: '1.2.0' });
   });
 
   it.each(['1.10.0', '1.11.0'])('should pass a sufficient manifest %s', async (version) => {
