@@ -510,6 +510,21 @@ function getObsidianOverrideConfigs(context: EslintConfigContext): Linter.Config
     },
     {
       /*
+       * A plugin patches through `MonkeyAroundComponent` or `patchMethod` from `@mnaoumov/obsidian-lib`, never through
+       * `monkey-around` directly, whose `around` leaves the uninstaller to the caller. A rule of its own rather than a
+       * `no-restricted-imports` entry, which a consumer's own entries would replace. Tests are exempt.
+       */
+      files: context.sourceFiles,
+      ignores: context.testFiles,
+      plugins: {
+        'obsidian-dev-toolkit': obsidianDevToolkitPlugin
+      },
+      rules: {
+        'obsidian-dev-toolkit/no-monkey-around-import': 'error'
+      }
+    },
+    {
+      /*
        * A shipped component extends `ComponentEx` from `@mnaoumov/obsidian-lib`, never Obsidian's raw `Component`:
        * every plugin built with this toolkit depends on `obsidian-lib` already, and `ComponentEx` adds child tracking,
        * an awaitable async load and `Disposable`. Tests are exempt: a test double may extend whatever it needs.

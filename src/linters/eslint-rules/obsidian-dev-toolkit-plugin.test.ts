@@ -24,6 +24,7 @@ describe('obsidianDevToolkitPlugin', () => {
       'no-bare-code-element',
       'no-dynamic-node-builtin-import',
       'no-local-obsidian-internals',
+      'no-monkey-around-import',
       'no-over-cap-wait-in-eval-in-obsidian',
       'no-split-sentence-locale-keys',
       'no-untrusted-input-events',
