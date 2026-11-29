@@ -55,11 +55,13 @@ export function preprocessPlugin(isEsm?: boolean): Plugin {
 /* v8 ignore start -- Both functions are serialized into the emitted bundle and so run inside it, never in this process. */
 
 function getObsidianCjsImportMetaUrl(): string {
+  // eslint-disable-next-line unicorn/prefer-module -- Serialized into a CommonJS bundle, where `__filename` is the module's own.
   if (typeof __filename === 'string') {
     // eslint-disable-next-line unicorn/prefer-module -- Serialized into a CommonJS bundle, where `require` is the module's own.
     const localRequire = require;
     const url = localRequire('node:url') as UrlModule;
     if (typeof url.pathToFileURL === 'function') {
+      // eslint-disable-next-line unicorn/prefer-module -- Serialized into a CommonJS bundle, where `__filename` is the module's own.
       return url.pathToFileURL(__filename).href;
     }
   }
