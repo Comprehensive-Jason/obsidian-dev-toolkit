@@ -44,7 +44,7 @@ export const MESSAGE_ID_NOT_CAPITALIZED = 'descriptionNotCapitalized';
 export const MESSAGE_ID_SELF_REFERENCE = 'descriptionSelfReference';
 
 /**
- * The self-reference pattern of `obsidianmd/validate-manifest` 0.5.1 (`DESCRIPTION_SELF_REFERENCE`), which the
+ * The self-reference pattern of `obsidianmd/validate-manifest` 0.6.0 (`DESCRIPTION_SELF_REFERENCE`), which the
  * package does not export. A description it matches is upstream's to report.
  */
 const UPSTREAM_SELF_REFERENCE = /\b(?:this\s+(?:obsidian\s+)?(?:plugin|tool|extension|add-?on|mod)\b|an?\s+(?:obsidian\s+)?plugin\s+(?:that|for|to|which)\b|the\s+plugin\s+\w)/i;

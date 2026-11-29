@@ -291,7 +291,7 @@
     "esbuild-sass-plugin": "^3.7.0",
     "eslint": "^10.11.0",
     "eslint-plugin-es-x": "^9.7.0",
-    "eslint-plugin-obsidianmd": "^0.5.1",
+    "eslint-plugin-obsidianmd": "^0.6.0",
     "fflate": "^0.8.3",
     "markdownlint": "^0.42.0",
     "postcss": "^8.5.28",
