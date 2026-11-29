@@ -12,6 +12,7 @@ import { manifestName } from './manifest-name.ts';
 import { noBareCodeElement } from './no-bare-code-element.ts';
 import { noDynamicNodeBuiltinImport } from './no-dynamic-node-builtin-import.ts';
 import { noLocalObsidianInternals } from './no-local-obsidian-internals.ts';
+import { noMonkeyAroundImport } from './no-monkey-around-import.ts';
 import { noOverCapWaitInEvalInObsidian } from './no-over-cap-wait-in-eval-in-obsidian.ts';
 import { noSplitSentenceLocaleKeys } from './no-split-sentence-locale-keys.ts';
 import { noUntrustedInputEvents } from './no-untrusted-input-events.ts';
@@ -41,6 +42,7 @@ export const obsidianDevToolkitPlugin: ESLint.Plugin = {
     'no-bare-code-element': noBareCodeElement,
     'no-dynamic-node-builtin-import': noDynamicNodeBuiltinImport,
     'no-local-obsidian-internals': noLocalObsidianInternals,
+    'no-monkey-around-import': noMonkeyAroundImport,
     'no-over-cap-wait-in-eval-in-obsidian': noOverCapWaitInEvalInObsidian,
     'no-split-sentence-locale-keys': noSplitSentenceLocaleKeys,
     'no-untrusted-input-events': noUntrustedInputEvents,
