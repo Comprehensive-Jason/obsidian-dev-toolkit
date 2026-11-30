@@ -1,5 +1,40 @@
 # CHANGELOG
 
+## 13.1.0
+
+This release has 11 new features, 9 fixes and 2 documentation changes. 2 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **docs-site:** build a plugin's documentation site from its demo vault
+- **linters:** forbid loading monkey-around directly
+- **agent-skills:** make the plugin-author skills agent-neutral and installable in Codex
+- **linters:** pair every Obsidian workaround with a canary test
+- **reproducible-build:** check that the committed tree rebuilds a plugin's main.js
+- **vitest-config:** fail on a `vitest` / `@vitest/coverage-v8` version mismatch in plugin configs
+- **eslint-config:** report `part<N>` translation keys with `no-split-sentence-locale-keys`
+- ship Claude Code skills for plugin authors with selection evals
+- **plugin-checks:** warn when the directory's build script does not run the toolkit build
+- **plugin-checks:** check reusable-workflow pins against the installed toolkit and add update-workflow-pins
+- **plugin-checks:** check versions.json against minAppVersion and refuse to overwrite an entry
+
+### Fixed
+
+- **check-plugin:** read the API floor from eslint-plugin-obsidianmd 0.6 reports
+- **bundlers:** stop the mobile-load check from keeping `React` builds alive
+- **bundlers:** emit parcel's injected helpers before the code that calls them
+- **bundlers:** load `Svelte` bundles in the mobile-load check
+- **claude-plugin:** skip the gitignored evals/results report folder when checking eval cases
+- **linters:** turn off rules whose advice the runtime floor forbids
+- **deps:** depend on @mnaoumov/typescript-dev-toolkit 11 and run the pack smoke in CI
+- **eslint-config:** stop reporting window and document in evalInObsidian closures as undeclared
+- **eslint-config:** leave validate-manifest checkId off, so a listed id holding obsidian passes lint
+
+### Documentation
+
+- **readme:** refresh the See also comparison of similar tools
+- add the `npm` package badge line to the README
+
 ## 13.0.0
 
 This release has 2 breaking changes, 5 new features and 2 fixes. 2 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
