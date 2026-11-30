@@ -22,6 +22,13 @@ import {
 } from 'yaml';
 
 /**
+ * Maps a fenced code block language of the vault to the language the site highlights it as, e.g.
+ * `{ 'advanced-metadata-cache': 'yaml', 'ad-*': 'md' }`. A key ending in `*` matches every language starting with the
+ * rest of it.
+ */
+export type CodeBlockLanguages = Readonly<Record<string, string>>;
+
+/**
  * Options of {@link convertDemoVaultNote}.
  */
 export interface ConvertDemoVaultNoteOptions {
@@ -60,6 +67,12 @@ export type DemoVaultLinkTarget = DemoVaultAttachmentTarget | DemoVaultNoteTarge
  * Everything the conversion needs to know about the vault and the site.
  */
 export interface DemoVaultNoteConversionContext {
+  /**
+   * The language each fenced code block language is highlighted as on the site, see {@link resolveCodeBlockLanguage}.
+   * A language not listed is kept as written.
+   */
+  readonly codeBlockLanguages?: CodeBlockLanguages | undefined;
+
   /**
    * The note's path inside the vault, with `/` separators, e.g. `Topics/Central topic.md`.
    */
@@ -320,7 +333,7 @@ export function convertMarkdownLines(lines: readonly string[], context: DemoVaul
       state.callout = null;
     }
 
-    if (isBlockLineConsumed(line, state, output)) {
+    if (isBlockLineConsumed(line, state, output, context)) {
       continue;
     }
 
@@ -337,7 +350,7 @@ export function convertMarkdownLines(lines: readonly string[], context: DemoVaul
   }
 
   if (state.fence !== null) {
-    output.push(...renderFence(state.fence, null));
+    output.push(...renderFence(state.fence, null, context));
   }
 
   return output;
@@ -364,6 +377,45 @@ export function getNoteTitleFromPath(notePath: string): string {
  */
 export function readDemoVaultNoteSettings(source: string): DemoVaultNoteSettings {
   return readSettingsFromProperties(splitFrontmatter(source).properties);
+}
+
+/**
+ * Returns the language a fenced code block is highlighted as on the site. A plugin's own block languages (a
+ * `dataview` query, an `ad-note` admonition) are unknown to the site's highlighter, which renders them as plain text
+ * with a build warning each, so the site can map them to the language their content is written in. An exact key wins
+ * over a `*` pattern, and a longer pattern over a shorter one.
+ *
+ * @param language - The block's language, as its fence writes it.
+ * @param codeBlockLanguages - The mapping.
+ * @returns The language to highlight the block as: the mapped one, or `language` itself.
+ */
+export function resolveCodeBlockLanguage(language: string, codeBlockLanguages: CodeBlockLanguages | undefined): string {
+  if (codeBlockLanguages === undefined || language === '') {
+    return language;
+  }
+
+  const exact = Object.hasOwn(codeBlockLanguages, language) ? codeBlockLanguages[language] : undefined;
+  if (exact !== undefined) {
+    return exact;
+  }
+
+  let bestPrefixLength = -1;
+  let best = language;
+  for (const [key, mapped] of Object.entries(codeBlockLanguages)) {
+    if (!key.endsWith('*')) {
+      continue;
+    }
+
+    const prefix = key.slice(0, -1);
+    if (!language.startsWith(prefix) || prefix.length <= bestPrefixLength) {
+      continue;
+    }
+
+    bestPrefixLength = prefix.length;
+    best = mapped;
+  }
+
+  return best;
 }
 
 /**
@@ -491,10 +543,10 @@ function getWikilinkDefaultText(pathPart: string, subpath: string): string {
 }
 
 // Handles a line that belongs to a fenced code block or a `%%` comment block, or opens one. Returns whether it did.
-function isBlockLineConsumed(line: string, state: LineConversionState, output: string[]): boolean {
+function isBlockLineConsumed(line: string, state: LineConversionState, output: string[], context: DemoVaultNoteConversionContext): boolean {
   if (state.fence !== null) {
     if (isFenceClose(line, state.fence.marker)) {
-      output.push(...renderFence(state.fence, line));
+      output.push(...renderFence(state.fence, line, context));
       state.fence = null;
     } else {
       state.fence.lines.push(line);
@@ -590,9 +642,9 @@ function renderCallout(callout: CalloutState, context: DemoVaultNoteConversionCo
   return [`${colons}${variant}[${shownTitle.replaceAll(/[[\]]/g, String.raw`\$&`)}]`, ...content, colons];
 }
 
-function renderFence(fence: FenceState, closingLine: null | string): string[] {
+function renderFence(fence: FenceState, closingLine: null | string, context: DemoVaultNoteConversionContext): string[] {
   if (fence.info !== CODE_BUTTON_LANGUAGE) {
-    return [`${fence.indent}${fence.marker}${fence.info}`, ...fence.lines, ...(closingLine === null ? [] : [closingLine])];
+    return [`${fence.indent}${fence.marker}${renderFenceInfo(fence.info, context)}`, ...fence.lines, ...(closingLine === null ? [] : [closingLine])];
   }
 
   // A `code-button` block is a button in the vault, running the code under it. The site cannot run it, so it shows
@@ -602,6 +654,13 @@ function renderFence(fence: FenceState, closingLine: null | string): string[] {
   const code = body.replace(/^\r?\n/, '').trimEnd();
   const marker = '`'.repeat(Math.max(MIN_FENCE_MARKER_LENGTH, ...[...code.matchAll(/`{3,}/g)].map((match) => match[0].length + 1)));
   return [`${marker}ts title=${JSON.stringify(`Button: ${caption}`)}`, ...(code === '' ? [] : code.split('\n')), marker];
+}
+
+// The info string's first word is the language; whatever follows it (a `title="..."`) is kept.
+function renderFenceInfo(info: string, context: DemoVaultNoteConversionContext): string {
+  const languageEnd = /\s/.exec(info)?.index ?? info.length;
+  const language = info.slice(0, languageEnd);
+  return `${resolveCodeBlockLanguage(language, context.codeBlockLanguages)}${info.slice(languageEnd)}`;
 }
 
 function renderLink(params: RenderLinkParams): null | string {

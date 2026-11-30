@@ -20,6 +20,7 @@ import {
   convertMarkdownLines,
   getNoteTitleFromPath,
   readDemoVaultNoteSettings,
+  resolveCodeBlockLanguage,
   toHeadingAnchor,
   toRouteSegment
 } from './demo-vault-docs-markdown.ts';
@@ -220,6 +221,31 @@ describe('convertMarkdownLines', () => {
 
   it('should give an outer callout more colons than the one nested in it', () => {
     expect(convertBody('> [!tip] Outer\n> > [!bug] Inner\n> > Deep\n> Shallow')).toBe('::::tip[Outer]\n:::danger[Inner]\nDeep\n:::\nShallow\n::::');
+  });
+
+  it('should highlight a mapped code block language as its target, keeping the rest of the info string', () => {
+    const context = makeContext({ codeBlockLanguages: { 'ad-*': 'md', 'advanced-metadata-cache': 'yaml' } });
+    const lines = ['```advanced-metadata-cache title="Block"', 'a: 1', '```', '> [!note]', '> ~~~ad-note', '> **Hi**', '> ~~~', '```ts', 'x', '```', '```'];
+    expect(convertMarkdownLines(lines, context).join('\n')).toBe(
+      '```yaml title="Block"\na: 1\n```\n:::note[Note]\n~~~md\n**Hi**\n~~~\n:::\n```ts\nx\n```\n```'
+    );
+  });
+
+  it('should map an unclosed fence too', () => {
+    expect(convertMarkdownLines(['```dataview', 'LIST'], makeContext({ codeBlockLanguages: { dataview: 'sql' } }))).toEqual(['```sql', 'LIST']);
+  });
+});
+
+describe('resolveCodeBlockLanguage', () => {
+  it('should prefer an exact key, then the longest matching pattern, else keep the language', () => {
+    const languages = { 'ad-*': 'md', 'ad-note': 'txt', 'ad-x*': 'yaml', 'constructor': 'js' };
+    expect(resolveCodeBlockLanguage('ad-note', languages)).toBe('txt');
+    expect(resolveCodeBlockLanguage('ad-xyz', languages)).toBe('yaml');
+    expect(resolveCodeBlockLanguage('ad-tip', languages)).toBe('md');
+    expect(resolveCodeBlockLanguage('ts', languages)).toBe('ts');
+    expect(resolveCodeBlockLanguage('toString', languages)).toBe('toString');
+    expect(resolveCodeBlockLanguage('', { '*': 'md' })).toBe('');
+    expect(resolveCodeBlockLanguage('ts', undefined)).toBe('ts');
   });
 });
 

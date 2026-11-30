@@ -29,7 +29,10 @@ import {
   writeFile
 } from 'node:fs/promises';
 
-import type { DemoVaultLinkTarget } from './demo-vault-docs-markdown.ts';
+import type {
+  CodeBlockLanguages,
+  DemoVaultLinkTarget
+} from './demo-vault-docs-markdown.ts';
 
 import {
   convertDemoVaultNote,
@@ -61,6 +64,11 @@ export interface DemoVaultPageRoute {
  * Options of {@link generateDemoVaultDocs}.
  */
 export interface GenerateDemoVaultDocsParams extends PlanDemoVaultRoutesOptions {
+  /**
+   * The language each fenced code block language of the vault is highlighted as on the site.
+   */
+  readonly codeBlockLanguages?: CodeBlockLanguages | undefined;
+
   /**
    * The site's content folder, `<docs>/src/content/docs`.
    */
@@ -194,6 +202,7 @@ export async function generateDemoVaultDocs(params: GenerateDemoVaultDocsParams)
   for (const [notePath, route] of routes) {
     const source = ensureNonNullable(sources.get(notePath));
     const page = convertDemoVaultNote({ sidebarOrder: route.sidebarOrder, source }, {
+      codeBlockLanguages: params.codeBlockLanguages,
       notePath,
       openVaultRoute: notePath === openVaultNote || openVaultRoute === null ? null : toRelativeUrl(route.route, openVaultRoute),
       resolveLink: (linkPath, isWikilink) => {
