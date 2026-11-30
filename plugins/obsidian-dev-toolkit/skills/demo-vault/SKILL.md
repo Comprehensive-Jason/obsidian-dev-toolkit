@@ -33,6 +33,7 @@ The first example also says, in prose, that the rectangle is a button, that clic
 - `src/demo-vault-buttons.demo-vault.integration.test.ts` calls `registerDemoVaultButtonSuite()` from `@mnaoumov/obsidian-dev-toolkit/demo-vault-buttons`: it clicks every button in a real Obsidian. It needs a global setup built on `buildDemoVaultPopulate` and an `integration-tests:demo-vault` project, listed in `scripts/test-integration.ts`. Run it alone with `npx vitest run --project integration-tests:demo-vault`.
 - `npm run version` archives the vault into `dist/build/<plugin-id>-demo-vault.zip`, with the built plugin and `demo-vault-helper` injected, and attaches it to the release. `--no-demo-vault` skips it.
 - `npx archive-demo-vault` builds the same archive without a release, after `npm run build`.
+- `buildPluginDocsSite` from `@mnaoumov/obsidian-dev-toolkit/docs-site/plugin-docs-site` builds the vault into the plugin's `Starlight` documentation site: `00 Start.md` is the index, root notes are the guides, and a `code-button` note gets a try-me aside. `obsidian-dev-toolkit: docs-site: publish: false` in a note's frontmatter leaves it out of the site.
 
 ## Traps
 
@@ -44,6 +45,8 @@ The first example also says, in prose, that the rectangle is a button, that clic
 | `status: 'notRendered'` | Reading view unmounts far sections; read the failure line's mounted captions before assuming the button broke. |
 | A link created while authoring is a wikilink | The `useMarkdownLinks` setting reaches only the archive. Rewrite it; the coverage suite catches it. |
 | A note a button creates fails reachability locally | Gitignore it in the vault: the suite skips notes `git` ignores. |
+| The docs site build fails on an `astro:` import | Declare `astro` and `@astrojs/starlight` in the plugin's `devDependencies`. |
+| The docs site link check fails on a demo note's deliberately broken link | Give that note `obsidian-dev-toolkit: docs-site: publish: false`. |
 | A legacy `obsidian-dev-utils-disable...` directive is reported | Rename it to the `obsidian-dev-toolkit-` spelling the message names. |
 
 ## Stop and recover
