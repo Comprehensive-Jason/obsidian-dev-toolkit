@@ -10,6 +10,10 @@ import type { MarkdownlintCli2ConfigurationSchema as MarkdownlintCli2ConfigSchem
 import { obsidianDevUtilsConfig } from '@mnaoumov/typescript-dev-toolkit/linters/markdownlint-cli2-config';
 
 import {
+  COMMAND_NAME_AS_CODE_RULE_NAME,
+  commandNameAsCodeRule
+} from './markdownlint-rules/command-name-as-code.ts';
+import {
   PLUGIN_NAME_AS_CODE_RULE_NAME,
   pluginNameAsCodeRule
 } from './markdownlint-rules/plugin-name-as-code.ts';
@@ -28,12 +32,15 @@ export const obsidianMarkdownlintCli2Config: MarkdownlintCli2ConfigSchema = {
     // Markdownlint would enable an unlisted custom rule anyway; it is listed so a repository that needs names the
     // shared list lacks overrides this one key with `{ additionalPluginNames: [...] }` in its own
     // `scripts/markdownlint-cli2-config.ts`, and one whose own name is an ordinary word with
-    // `{ excludedPluginNames: [...] }`. `npm run lint:md:fix` fixes what it reports.
+    // `{ excludedPluginNames: [...] }`. `npm run lint:md:fix` fixes what it reports. `command-name-as-code` takes the
+    // same two options, plus `additionalCommandNames` / `excludedCommandNames`.
+    [COMMAND_NAME_AS_CODE_RULE_NAME]: true,
     [PLUGIN_NAME_AS_CODE_RULE_NAME]: true,
     [TOOL_NAME_AS_CODE_RULE_NAME]: true
   },
   customRules: [
     ...(obsidianDevUtilsConfig.customRules ?? []),
+    commandNameAsCodeRule,
     pluginNameAsCodeRule,
     toolNameAsCodeRule
   ]

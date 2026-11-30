@@ -152,6 +152,16 @@ const LEADING_BOUNDARY = String.raw`(?<![\w\`./\\-])`;
 const TRAILING_BOUNDARY = String.raw`(?![\w\`-]|[./\\]\w)`;
 
 /**
+ * Escapes a string for use as a literal inside a regular expression.
+ *
+ * @param text - The text to escape.
+ * @returns The escaped text.
+ */
+export function escapeRegExp(text: string): string {
+  return text.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
+}
+
+/**
  * Finds every whole-word occurrence of a plugin name in a text, skipping those inside a range an excluded pattern
  * matches.
  *
@@ -196,22 +206,12 @@ export function getPluginNames(params: GetPluginNamesParams): string[] {
 }
 
 /**
- * Escapes a string for use as a literal inside a regular expression.
- *
- * @param text - The text to escape.
- * @returns The escaped text.
- */
-function escapeRegExp(text: string): string {
-  return text.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
-}
-
-/**
  * Reads the `name` of the project's `manifest.json`.
  *
  * @param cwd - The project root.
  * @returns The name, or `null` when there is no manifest, it does not parse, or its `name` is not a non-empty string.
  */
-function readManifestName(cwd: string): null | string {
+export function readManifestName(cwd: string): null | string {
   const manifestPath = join(cwd, 'manifest.json');
   if (!existsSync(manifestPath)) {
     return null;
