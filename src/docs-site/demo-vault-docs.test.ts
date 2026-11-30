@@ -1,0 +1,169 @@
+/**
+ * @file
+ *
+ * Verifies the generation of a plugin's documentation pages from its demo vault.
+ */
+
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import {
+  dirname,
+  join
+} from 'node:path';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it
+} from 'vitest';
+
+import {
+  generateDemoVaultDocs,
+  planDemoVaultRoutes,
+  toRelativeUrl
+} from './demo-vault-docs.ts';
+
+const BASE_PATH = '/obsidian-sample/';
+
+let folder = '';
+
+function readOutput(path: string): string {
+  return readFileSync(join(folder, 'content', path), 'utf-8');
+}
+
+function writeVaultFile(path: string, content: string): void {
+  const fullPath = join(folder, 'vault', path);
+  mkdirSync(dirname(fullPath), { recursive: true });
+  writeFileSync(fullPath, content);
+}
+
+describe('generateDemoVaultDocs', () => {
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'demo-vault-docs-'));
+  });
+
+  afterEach(() => {
+    rmSync(folder, { force: true, recursive: true });
+  });
+
+  it('should write every published note as a page, with relative links and copied attachments', async () => {
+    writeVaultFile('00 Start.md', '# Start here\n\nOpen [01 Feature](<./01 Feature.md>).\n');
+    writeVaultFile('01 Feature.md', '# Feature\n\n[[Central topic]] ![[chart.png]] [Hidden](<Topics/Hidden.md>) [Typo](<Topics/Hidden.md>)\n\n```code-button\nnoop();\n```\n');
+    writeVaultFile('README.md', '# Sample demo vault\n\nHow to open it.\n');
+    writeVaultFile('Topics/Central topic.md', 'Back to [start](<../00 Start.md>) and [the scan](<../Files/scan 1.pdf>).\n');
+    writeVaultFile('Topics/Hidden.md', '---\nobsidian-dev-toolkit:\n  docs-site:\n    publish: false\n---\nNot published.\n');
+    writeVaultFile('Files/scan 1.pdf', 'pdf');
+    writeVaultFile('chart.png', 'png');
+    writeVaultFile('.obsidian/app.json', '{}');
+    writeVaultFile('_assets/CodeScriptToolkit/demoSetup.ts', '');
+
+    // A stale page from an earlier run is removed, and a page outside the generated folders is kept.
+    mkdirSync(join(folder, 'content', 'guides'), { recursive: true });
+    writeFileSync(join(folder, 'content', 'guides', 'stale.md'), '');
+    writeFileSync(join(folder, 'content', 'keep.md'), '');
+
+    const result = await generateDemoVaultDocs({
+      basePath: BASE_PATH,
+      contentDocsDirectory: join(folder, 'content'),
+      publicDirectory: join(folder, 'public'),
+      vaultDirectory: join(folder, 'vault')
+    });
+
+    expect([...result.routes.keys()]).toEqual(['00 Start.md', '01 Feature.md', 'Files/scan 1.pdf', 'README.md', 'Topics/Central topic.md'].filter((path) => path.endsWith('.md')));
+    expect(result.attachmentPaths).toEqual(['Files/scan 1.pdf', 'chart.png']);
+    expect(readOutput('index.md')).toBe('---\ntitle: Start here\n---\n\nOpen [01 Feature](./guides/feature/).\n');
+    const feature = readOutput('guides/feature.md');
+    expect(feature).toContain('sidebar:\n  order: 1');
+    expect(feature).toContain('[open the demo vault](../demo-vault/)');
+    expect(feature).toContain('[Central topic](../../vault/topics/central-topic/) ![](../../vault-files/chart.png) Hidden Typo');
+    expect(readOutput('guides/demo-vault.md')).toBe('---\ntitle: Sample demo vault\nsidebar:\n  order: 9999\n---\n\nHow to open it.\n');
+    expect(readOutput('vault/topics/central-topic.md')).toContain('[start](../../../) and [the scan](../../../vault-files/Files/scan%201.pdf)');
+    expect(existsSync(join(folder, 'content', 'vault', 'topics', 'hidden.md'))).toBe(false);
+    expect(existsSync(join(folder, 'content', 'guides', 'stale.md'))).toBe(false);
+    expect(existsSync(join(folder, 'content', 'keep.md'))).toBe(true);
+    expect(readFileSync(join(folder, 'public', 'vault-files', 'Files', 'scan 1.pdf'), 'utf-8')).toBe('pdf');
+  });
+
+  it('should show the try-me aside without a link when the vault has no open-vault note', async () => {
+    writeVaultFile('01 Feature.md', '```code-button\nnoop();\n```\n');
+
+    await generateDemoVaultDocs({
+      basePath: '/obsidian-sample',
+      contentDocsDirectory: join(folder, 'content'),
+      guidesDirectory: 'features',
+      materialsDirectory: 'notes',
+      openVaultNote: 'Open.md',
+      publicDirectory: join(folder, 'public'),
+      startNote: 'Index.md',
+      vaultDirectory: join(folder, 'vault')
+    });
+
+    expect(readOutput('features/feature.md')).toContain('its buttons run only there: open the demo vault and');
+  });
+});
+
+describe('planDemoVaultRoutes', () => {
+  it('should route the start note to the index, root notes to the guides and the rest under the vault folder', () => {
+    const routes = planDemoVaultRoutes(['Topics/Sub folder/Deep note.md', 'Notes.md', '00 Start.md', '12 Tags.md'], { basePath: BASE_PATH });
+    expect(Object.fromEntries(routes)).toEqual({
+      '00 Start.md': { outputPath: 'index.md', route: '/obsidian-sample/', sidebarOrder: null },
+      '12 Tags.md': { outputPath: 'guides/tags.md', route: '/obsidian-sample/guides/tags/', sidebarOrder: 12 },
+      'Notes.md': { outputPath: 'guides/notes.md', route: '/obsidian-sample/guides/notes/', sidebarOrder: null },
+      'Topics/Sub folder/Deep note.md': {
+        outputPath: 'vault/topics/sub-folder/deep-note.md',
+        route: '/obsidian-sample/vault/topics/sub-folder/deep-note/',
+        sidebarOrder: null
+      }
+    });
+  });
+
+  it('should refuse two notes that would be written to the same page', () => {
+    expect(() => planDemoVaultRoutes(['01 Tags.md', '02 Tags.md'], { basePath: BASE_PATH })).toThrow(
+      'The demo-vault notes 01 Tags.md and 02 Tags.md would both be written to guides/tags.md. Rename one of them.'
+    );
+  });
+});
+
+describe('generateDemoVaultDocs wikilink resolution', () => {
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'demo-vault-docs-'));
+  });
+
+  afterEach(() => {
+    rmSync(folder, { force: true, recursive: true });
+  });
+
+  it('should resolve a wikilink by full path, then by the shortest path ending in its name', async () => {
+    writeVaultFile('01 Feature.md', '[[A/Note]] [[Note]] [[Missing]]\n');
+    writeVaultFile('A/Note.md', 'a');
+    writeVaultFile('B/C/Note.md', 'c');
+    writeVaultFile('D/Note.md', 'd');
+
+    await generateDemoVaultDocs({
+      basePath: BASE_PATH,
+      contentDocsDirectory: join(folder, 'content'),
+      publicDirectory: join(folder, 'public'),
+      vaultDirectory: join(folder, 'vault')
+    });
+
+    expect(readOutput('guides/feature.md')).toContain('[Note](../../vault/a/note/) [Note](../../vault/a/note/) Missing');
+  });
+});
+
+describe('toRelativeUrl', () => {
+  it('should write a URL relative to the page it appears on', () => {
+    expect(toRelativeUrl('/site/', '/site/guides/a/')).toBe('./guides/a/');
+    expect(toRelativeUrl('/site/guides/a/', '/site/guides/b/')).toBe('../b/');
+    expect(toRelativeUrl('/site/guides/a/', '/site/')).toBe('../../');
+    expect(toRelativeUrl('/site/guides/a/', '/site/guides/a/')).toBe('./');
+    expect(toRelativeUrl('/site/vault/x/', '/site/vault-files/f.png')).toBe('../../vault-files/f.png');
+  });
+});

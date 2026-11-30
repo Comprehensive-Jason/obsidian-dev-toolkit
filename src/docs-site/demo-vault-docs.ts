@@ -1,0 +1,368 @@
+/**
+ * @file
+ *
+ * Generates a plugin's documentation pages from its demo vault.
+ *
+ * The demo vault is the plugin's documentation: each numbered note at its root explains one feature and lets the
+ * reader try it. This module turns the vault into Starlight content before `astro build` runs, so the site is never
+ * written separately. The start note (`00 Start.md`) becomes the site's index, every other note at the vault root a
+ * page of the sidebar's guides group, ordered by its leading number, and every note in a folder a page under
+ * `vault/`, reachable through the links to it. The files the notes link or embed are copied into the site's public
+ * folder. Each run rebuilds everything it owns: `index.md`, the guides folder and `vault/` under the content folder,
+ * and `vault-files/` under the public one.
+ */
+
+import {
+  dirname,
+  join,
+  normalizePath,
+  toPosixPath
+} from '@mnaoumov/typescript-lib/path';
+import { getMandatoryNamedGroup } from '@mnaoumov/typescript-lib/reg-exp';
+import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
+import {
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile
+} from 'node:fs/promises';
+
+import type { DemoVaultLinkTarget } from './demo-vault-docs-markdown.ts';
+
+import {
+  convertDemoVaultNote,
+  readDemoVaultNoteSettings,
+  toRouteSegment
+} from './demo-vault-docs-markdown.ts';
+
+/**
+ * Where one note of the vault is written and served.
+ */
+export interface DemoVaultPageRoute {
+  /**
+   * The page file's path under the content folder, e.g. `vault/topics/central-topic.md`.
+   */
+  readonly outputPath: string;
+
+  /**
+   * The page's route, with the base path and a trailing slash.
+   */
+  readonly route: string;
+
+  /**
+   * The page's position in its sidebar group, or `null`.
+   */
+  readonly sidebarOrder: null | number;
+}
+
+/**
+ * Options of {@link generateDemoVaultDocs}.
+ */
+export interface GenerateDemoVaultDocsParams extends PlanDemoVaultRoutesOptions {
+  /**
+   * The site's content folder, `<docs>/src/content/docs`.
+   */
+  readonly contentDocsDirectory: string;
+
+  /**
+   * The site's public folder, `<docs>/public`.
+   */
+  readonly publicDirectory: string;
+
+  /**
+   * The demo vault's folder.
+   */
+  readonly vaultDirectory: string;
+}
+
+/**
+ * What {@link generateDemoVaultDocs} wrote.
+ */
+export interface GenerateDemoVaultDocsResult {
+  /**
+   * The vault paths of the attachments copied into the public folder.
+   */
+  readonly attachmentPaths: readonly string[];
+
+  /**
+   * Every note's route, by its vault path.
+   */
+  readonly routes: ReadonlyMap<string, DemoVaultPageRoute>;
+}
+
+/**
+ * Options of {@link planDemoVaultRoutes}.
+ */
+export interface PlanDemoVaultRoutesOptions {
+  /**
+   * The site's base path, e.g. `/obsidian-advanced-metadata-cache`.
+   */
+  readonly basePath: string;
+
+  /**
+   * The folder under the content folder the vault's root notes are written to. It must be the site's guides folder,
+   * which the sidebar is generated from.
+   *
+   * @default 'guides'
+   */
+  readonly guidesDirectory?: string | undefined;
+
+  /**
+   * The folder under the content folder the notes in the vault's folders are written to.
+   *
+   * @default 'vault'
+   */
+  readonly materialsDirectory?: string | undefined;
+
+  /**
+   * The vault-root note explaining how to open the vault, which every try-me page links to. A missing note shows
+   * the try-me aside without a link.
+   *
+   * @default 'README.md'
+   */
+  readonly openVaultNote?: string | undefined;
+
+  /**
+   * The vault-root note that becomes the site's index page.
+   *
+   * @default '00 Start.md'
+   */
+  readonly startNote?: string | undefined;
+}
+
+/**
+ * The folder under the public folder the vault's attachments are copied to.
+ */
+export const DEMO_VAULT_FILES_DIRECTORY = 'vault-files';
+
+const DEFAULT_GUIDES_DIRECTORY = 'guides';
+const DEFAULT_MATERIALS_DIRECTORY = 'vault';
+const DEFAULT_OPEN_VAULT_NOTE = 'README.md';
+const DEFAULT_START_NOTE = '00 Start.md';
+const OPEN_VAULT_ROUTE_SEGMENT = 'demo-vault';
+const LEADING_NUMBER_REG_EXP = /^(?<Number>\d+)\s/;
+const OPEN_VAULT_SIDEBAR_ORDER = 9999;
+
+interface ResolveVaultPathParams {
+  readonly isWikilink: boolean;
+  readonly linkPath: string;
+  readonly notePath: string;
+  readonly vaultPaths: readonly string[];
+  readonly vaultPathSet: ReadonlySet<string>;
+}
+
+/**
+ * Generates the site's pages from the demo vault.
+ *
+ * @param params - The vault and the site's folders.
+ * @returns The routes and the copied attachments.
+ */
+export async function generateDemoVaultDocs(params: GenerateDemoVaultDocsParams): Promise<GenerateDemoVaultDocsResult> {
+  const contentDocsDirectory = toPosixPath(params.contentDocsDirectory);
+  const publicDirectory = toPosixPath(params.publicDirectory);
+  const vaultDirectory = toPosixPath(params.vaultDirectory);
+  const guidesDirectory = params.guidesDirectory ?? DEFAULT_GUIDES_DIRECTORY;
+  const materialsDirectory = params.materialsDirectory ?? DEFAULT_MATERIALS_DIRECTORY;
+  const openVaultNote = params.openVaultNote ?? DEFAULT_OPEN_VAULT_NOTE;
+
+  const allVaultPaths = await listVaultFiles(vaultDirectory);
+  const sources = new Map<string, string>();
+  for (const path of allVaultPaths) {
+    if (isNotePath(path)) {
+      sources.set(path, await readFile(join(vaultDirectory, path), 'utf-8'));
+    }
+  }
+
+  // A note that is not published is left out of the vault the links resolve against, so a link to it renders as text
+  // rather than copying the note as an attachment.
+  const unpublishedPaths = new Set([...sources].filter(([, source]) => !readDemoVaultNoteSettings(source).publish).map(([path]) => path));
+  const vaultPaths = allVaultPaths.filter((path) => !unpublishedPaths.has(path));
+  const notePaths = vaultPaths.filter((path) => isNotePath(path));
+  const routes = planDemoVaultRoutes(notePaths, params);
+  const vaultPathSet = new Set(vaultPaths);
+  const attachmentPaths = new Set<string>();
+
+  await rm(join(contentDocsDirectory, 'index.md'), { force: true });
+  await rm(join(contentDocsDirectory, guidesDirectory), { force: true, recursive: true });
+  await rm(join(contentDocsDirectory, materialsDirectory), { force: true, recursive: true });
+  await rm(join(publicDirectory, DEMO_VAULT_FILES_DIRECTORY), { force: true, recursive: true });
+
+  const openVaultRoute = routes.get(openVaultNote)?.route ?? null;
+
+  for (const [notePath, route] of routes) {
+    const source = ensureNonNullable(sources.get(notePath));
+    const page = convertDemoVaultNote({ sidebarOrder: route.sidebarOrder, source }, {
+      notePath,
+      openVaultRoute: notePath === openVaultNote || openVaultRoute === null ? null : toRelativeUrl(route.route, openVaultRoute),
+      resolveLink: (linkPath, isWikilink) => {
+        const targetPath = resolveVaultPath({ isWikilink, linkPath, notePath, vaultPaths, vaultPathSet });
+        if (targetPath === null) {
+          return null;
+        }
+
+        const target = toLinkTarget(targetPath, routes, params.basePath, attachmentPaths);
+        return target.kind === 'note'
+          ? { kind: 'note', route: toRelativeUrl(route.route, target.route) }
+          : { kind: 'attachment', url: toRelativeUrl(route.route, target.url) };
+      }
+    });
+
+    const outputPath = join(contentDocsDirectory, route.outputPath);
+    await mkdir(dirname(outputPath), { recursive: true });
+    await writeFile(outputPath, page.markdown);
+  }
+
+  for (const attachmentPath of attachmentPaths) {
+    const outputPath = join(publicDirectory, DEMO_VAULT_FILES_DIRECTORY, attachmentPath);
+    await mkdir(dirname(outputPath), { recursive: true });
+    await copyFile(join(vaultDirectory, attachmentPath), outputPath);
+  }
+
+  return { attachmentPaths: [...attachmentPaths].sort(), routes };
+}
+
+/**
+ * Decides where every note of the vault is written and served.
+ *
+ * @param notePaths - The vault paths of the notes, with `/` separators.
+ * @param options - The site's options.
+ * @returns Each note's route, by its vault path.
+ */
+export function planDemoVaultRoutes(notePaths: readonly string[], options: PlanDemoVaultRoutesOptions): Map<string, DemoVaultPageRoute> {
+  const guidesDirectory = options.guidesDirectory ?? DEFAULT_GUIDES_DIRECTORY;
+  const materialsDirectory = options.materialsDirectory ?? DEFAULT_MATERIALS_DIRECTORY;
+  const startNote = options.startNote ?? DEFAULT_START_NOTE;
+  const openVaultNote = options.openVaultNote ?? DEFAULT_OPEN_VAULT_NOTE;
+  const base = options.basePath.replace(/\/$/, '');
+
+  const routes = new Map<string, DemoVaultPageRoute>();
+  const usedOutputPaths = new Map<string, string>();
+  for (const notePath of [...notePaths].sort()) {
+    const segments = notePath.split('/');
+    const fileName = notePath.slice(notePath.lastIndexOf('/') + 1);
+    const name = fileName.replace(/\.md$/i, '');
+    let routeSegments: string[];
+    let sidebarOrder: null | number = null;
+    if (notePath === startNote) {
+      routeSegments = [];
+    } else if (segments.length === 1) {
+      routeSegments = [guidesDirectory, notePath === openVaultNote ? OPEN_VAULT_ROUTE_SEGMENT : toRouteSegment(name)];
+      const leadingNumberMatch = LEADING_NUMBER_REG_EXP.exec(name);
+      sidebarOrder = notePath === openVaultNote
+        ? OPEN_VAULT_SIDEBAR_ORDER
+        : (leadingNumberMatch === null ? null : Number(getMandatoryNamedGroup(leadingNumberMatch, 'Number')));
+    } else {
+      routeSegments = [materialsDirectory, ...segments.slice(0, -1).map((segment) => toRouteSegment(segment)), toRouteSegment(name)];
+    }
+
+    const outputPath = routeSegments.length === 0 ? 'index.md' : `${routeSegments.join('/')}.md`;
+    const owner = usedOutputPaths.get(outputPath);
+    if (owner !== undefined) {
+      throw new Error(`The demo-vault notes ${owner} and ${notePath} would both be written to ${outputPath}. Rename one of them.`);
+    }
+
+    usedOutputPaths.set(outputPath, notePath);
+    routes.set(notePath, {
+      outputPath,
+      route: `${base}/${routeSegments.map((segment) => `${segment}/`).join('')}`,
+      sidebarOrder
+    });
+  }
+
+  return routes;
+}
+
+/**
+ * Turns a site URL into one relative to a page, which is how every generated link is written.
+ *
+ * An absolute `/<repo>/guides/...` link on the site's index page lost its base path in the built site and pointed at
+ * the account's root, which the link check reported (the trial build of 2026-11-29); the same link on any other page
+ * was rewritten correctly by `satteriRelativeLinks` from `@mnaoumov/typescript-dev-toolkit`. A relative link needs no
+ * rewrite and survives a changed base.
+ *
+ * @param fromRoute - The page's route, ending in `/`.
+ * @param toUrl - The target's URL, with the base path.
+ * @returns The relative URL.
+ */
+export function toRelativeUrl(fromRoute: string, toUrl: string): string {
+  const fromSegments = fromRoute.split('/').filter((segment) => segment !== '');
+  const toSegments = toUrl.split('/');
+  const isFolder = toUrl.endsWith('/');
+  const targetSegments = toSegments.filter((segment) => segment !== '');
+  let common = 0;
+  while (common < fromSegments.length && common < targetSegments.length && fromSegments[common] === targetSegments[common]) {
+    common++;
+  }
+
+  const up = fromSegments.length - common;
+  const rest = targetSegments.slice(common).join('/');
+  const prefix = up === 0 ? './' : '../'.repeat(up);
+  return `${prefix}${rest}${isFolder && rest !== '' ? '/' : ''}`;
+}
+
+function isNotePath(path: string): boolean {
+  return path.toLowerCase().endsWith('.md');
+}
+
+async function listVaultFiles(vaultDirectory: string): Promise<string[]> {
+  const entries = await readdir(vaultDirectory, { recursive: true, withFileTypes: true });
+  const paths: string[] = [];
+  for (const entry of entries) {
+    if (!entry.isFile()) {
+      continue;
+    }
+
+    const relativeFolder = toPosixPath(entry.parentPath).slice(toPosixPath(vaultDirectory).length).replace(/^\//, '');
+    const path = relativeFolder === '' ? entry.name : `${relativeFolder}/${entry.name}`;
+    // Obsidian's configuration and the demo setup scripts are the vault's machinery, not its content.
+    if (path.split('/').some((segment) => segment.startsWith('.') || segment === '_assets')) {
+      continue;
+    }
+
+    paths.push(path);
+  }
+
+  return paths.sort();
+}
+
+function resolveVaultPath(params: ResolveVaultPathParams): null | string {
+  const { isWikilink, linkPath, notePath, vaultPaths, vaultPathSet } = params;
+  const candidates: string[] = [];
+  if (isWikilink) {
+    candidates.push(linkPath, `${linkPath}.md`);
+  } else {
+    const noteFolder = notePath.includes('/') ? notePath.slice(0, notePath.lastIndexOf('/')) : '';
+    const resolved = normalizePath(noteFolder === '' ? linkPath : `${noteFolder}/${linkPath}`).replace(/^\.\//, '');
+    candidates.push(resolved, `${resolved}.md`);
+  }
+
+  const exact = candidates.find((candidate) => vaultPathSet.has(candidate));
+  if (exact !== undefined || !isWikilink) {
+    return exact ?? null;
+  }
+
+  // Obsidian resolves a wikilink by name: the shortest path ending in it.
+  const suffixes = [`/${linkPath}`, `/${linkPath}.md`];
+  const byName = vaultPaths
+    .filter((path) => suffixes.some((suffix) => `/${path}`.endsWith(suffix)))
+    .sort((left, right) => left.length - right.length || left.localeCompare(right));
+  return byName[0] ?? null;
+}
+
+function toLinkTarget(
+  targetPath: string,
+  routes: ReadonlyMap<string, DemoVaultPageRoute>,
+  basePath: string,
+  attachmentPaths: Set<string>
+): DemoVaultLinkTarget {
+  const route = routes.get(targetPath);
+  if (route !== undefined) {
+    return { kind: 'note', route: route.route };
+  }
+
+  attachmentPaths.add(targetPath);
+  const base = basePath.replace(/\/$/, '');
+  return { kind: 'attachment', url: `${base}/${DEMO_VAULT_FILES_DIRECTORY}/${targetPath.split('/').map((segment) => encodeURIComponent(segment)).join('/')}` };
+}

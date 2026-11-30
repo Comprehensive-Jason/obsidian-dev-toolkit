@@ -413,6 +413,37 @@ Two quirks of Obsidian's reading view shape the suite, and both explain assertio
 - **A button that opens a note moves the active view out from under the suite.** Every lookup reads the active `MarkdownView`, so the first button that navigated (an ordinary thing for a demo button to do) would send every later button in that note to `status: 'notRendered'`, which reads as a button that never rendered rather than one looked for in the wrong view. So the note is re-opened before each click, so buttons are independent of what the ones before them did to the workspace. One consequence worth designing for: a button that acts on "the current file" sees the walkthrough note, not whatever a previous button opened.
 - **While it settles it can hold several elements per fence** — the same button has been observed rendered twice, so a four-button note reports six buttons with the first two captions duplicated. Buttons are therefore addressed **by caption, deduplicated**, never by index: indexing would click one button twice and miss another entirely. For the same reason the count assertion is a lower bound (at least as many distinct buttons rendered as the source declares), which still catches the failure that matters — a fence that silently stayed a plain code block.
 
+## The vault as the documentation site
+
+The demo vault can also be the plugin's documentation site, built with the same `Astro` and `Starlight` setup the toolkit's library sites use, so the site is never written separately. `buildPluginDocsSite` turns the vault into `Starlight` pages, then draws the Open Graph cards, runs `astro build` and checks every link of the output:
+
+- **`00 Start.md` becomes the site's index**, every other note at the vault root a page of the sidebar's guides group, ordered by its leading number, and the vault's `README.md` the "demo vault" page every try-me page links to. A note in a folder becomes a page under `vault/`, reachable through the links to it.
+- **Links follow the notes.** A Markdown link to a note (`[Central topic](<./Topics/Central topic.md>)`, the angle-bracket form included), a wikilink and a link to a heading point at the note's page, and a link to a missing note renders as its text. A linked or embedded file other than a note is copied into the site and linked, and an embedded image or video is shown.
+- **Obsidian syntax becomes `Starlight` syntax.** A callout becomes an aside, with its title, `%%comments%%` and block ids are dropped, `==highlights==` become marks, and a note's properties are shown as a YAML block.
+- **A note with a `code-button` block is a try-me note.** Its buttons are shown as code titled with their caption, under a "Try this in Obsidian" aside linking the demo-vault page. The frontmatter decides it outright, and can also leave a note out of the site, for a note the site cannot carry, such as one that links to a misspelled website on purpose:
+
+```yaml
+obsidian-dev-toolkit:
+  docs-site:
+    try-me: false
+    publish: false
+```
+
+The site takes the same `astro.config.ts`, `docs/src/content.config.ts` and `docs/public/favicon.svg` a library site does, and `astro` and `@astrojs/starlight` in `devDependencies`: `Astro` processes only the integrations a project declares, so without them the build fails on an `astro:` import. The build owns `docs/src/content/docs/index.md`, `guides/`, `vault/` and `docs/public/vault-files/`, and rewrites them on every run.
+
+<!-- snippet-check: skip the site configuration module is the plugin's own -->
+```ts
+// scripts/docs-build.ts
+import { buildPluginDocsSite } from '@mnaoumov/obsidian-dev-toolkit/docs-site/plugin-docs-site';
+import { wrapCliTask } from '@mnaoumov/typescript-dev-toolkit/cli-utils';
+
+import { DOCS_SITE_CONFIG } from './docs-site-config.ts';
+
+await wrapCliTask(() => buildPluginDocsSite(DOCS_SITE_CONFIG));
+```
+
+`devPluginDocsSite` serves it with `astro dev`. Pages are generated before the server starts, so run it again after editing a note.
+
 ## The vault and the rest of your tooling
 
 The shared script runners are demo-vault-aware, so nothing here needs the shared scripts patched.
