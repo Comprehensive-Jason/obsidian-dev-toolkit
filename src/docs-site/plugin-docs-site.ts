@@ -27,6 +27,7 @@ import {
 } from 'node:fs/promises';
 import process from 'node:process';
 
+import type { CodeBlockLanguages } from './demo-vault-docs-markdown.ts';
 import type { GenerateDemoVaultDocsResult } from './demo-vault-docs.ts';
 
 import { generateDemoVaultDocs } from './demo-vault-docs.ts';
@@ -35,6 +36,15 @@ import { generateDemoVaultDocs } from './demo-vault-docs.ts';
  * Describes a plugin's documentation site. Every path is relative to {@link DocsSiteConfig.rootDirectory}.
  */
 export interface PluginDocsSiteConfig extends DocsSiteConfig {
+  /**
+   * The language each fenced code block language of the demo vault is highlighted as on the site. The site's
+   * highlighter does not know a plugin's own block languages, so it renders them as plain text and warns once per
+   * block; map each to the language its content is written in, e.g.
+   * `{ 'advanced-metadata-cache': 'yaml', 'ad-*': 'md' }`. A key ending in `*` matches every language starting with the
+   * rest of it. A language not listed is kept as written.
+   */
+  readonly codeBlockLanguages?: CodeBlockLanguages;
+
   /**
    * The vault-root note explaining how to open the vault, which every try-me page links to.
    *
@@ -118,6 +128,7 @@ export async function generatePluginDocsSiteContent(config: PluginDocsSiteConfig
   await writeFile(sidebarFile, '[]\n');
   return generateDemoVaultDocs({
     basePath: resolved.basePath,
+    codeBlockLanguages: config.codeBlockLanguages,
     contentDocsDirectory: resolved.contentDocsDirectory,
     guidesDirectory: resolved.guidesDirectory,
     openVaultNote: config.openVaultNote,
