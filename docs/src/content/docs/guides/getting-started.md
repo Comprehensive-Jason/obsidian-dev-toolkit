@@ -91,6 +91,35 @@ export const config = {
 
 An exclusion wins over both the shared list and additions. For a one-off quotation or ambiguous name, use a standard `markdownlint` suppression with its reason.
 
+## Command names in Markdown
+
+The shared config also enables `command-name-as-code`: a command name is one code span over the whole name, exactly as the command palette shows it, such as `` `Advanced Note Composer: Merge file` `` or `` `Toggle bold` ``. It reports, and `npm run lint:md:fix` rewrites to that one span:
+
+- bold, italic or quotation marks around the name: `` **`Plugin`: Command** ``, `"Plugin: Command"`, `**Toggle bold**`;
+- a code span over one half only: `` `Plugin`: Command `` or `` Plugin: `Command` ``;
+- the plain `Plugin: Command`, and a core command such as `Toggle bold` written plainly in the middle of a sentence.
+
+The rule knows Obsidian's own command names, core plugins' included, and your plugin's own: `<manifest name>: <name>` for every `name` or `commandName` string property in a source file under `src/` whose path holds `command`. Where it cannot tell where a plugin's command ends, it reports without a fix. A plugin name it reads from the same list as `plugin-name-as-code`, which in turn leaves a plugin name followed by `: Command` to this rule, so the two fixes together give one span.
+
+Name more commands, or take a name out, in your `scripts/markdownlint-cli2-config.ts`:
+
+```typescript
+import { obsidianMarkdownlintCli2Config } from '@mnaoumov/obsidian-dev-toolkit/linters/markdownlint-cli2-config';
+
+export const config = {
+  ...obsidianMarkdownlintCli2Config,
+  config: {
+    ...obsidianMarkdownlintCli2Config.config,
+    'command-name-as-code': {
+      additionalCommandNames: ['My Plugin: Built at run time'],
+      excludedCommandNames: ['New tab']
+    }
+  }
+};
+```
+
+It also takes `plugin-name-as-code`'s `additionalPluginNames` and `excludedPluginNames`.
+
 ## Where to go next
 
 - [Commands](/obsidian-dev-toolkit/guides/cli-commands/): the plugin builder, the development build with hot reload, and the plugin release.

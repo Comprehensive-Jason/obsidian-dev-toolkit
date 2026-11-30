@@ -9,6 +9,10 @@ import {
 
 import { obsidianMarkdownlintCli2Config } from './markdownlint-cli2-config.ts';
 import {
+  COMMAND_NAME_AS_CODE_RULE_NAME,
+  commandNameAsCodeRule
+} from './markdownlint-rules/command-name-as-code.ts';
+import {
   PLUGIN_NAME_AS_CODE_RULE_NAME,
   pluginNameAsCodeRule
 } from './markdownlint-rules/plugin-name-as-code.ts';
@@ -25,15 +29,16 @@ describe('obsidianMarkdownlintCli2Config', () => {
     expect(obsidianMarkdownlintCli2Config.globs).toEqual(obsidianDevUtilsConfig.globs);
   });
 
-  it('should register the plugin-name rule, switched on', () => {
-    expect(obsidianMarkdownlintCli2Config.customRules).toEqual([...(obsidianDevUtilsConfig.customRules ?? []), pluginNameAsCodeRule, toolNameAsCodeRule]);
+  it('should register the name rules, switched on', () => {
+    expect(obsidianMarkdownlintCli2Config.customRules).toEqual([...(obsidianDevUtilsConfig.customRules ?? []), commandNameAsCodeRule, pluginNameAsCodeRule, toolNameAsCodeRule]);
+    expect(obsidianMarkdownlintCli2Config.config?.[COMMAND_NAME_AS_CODE_RULE_NAME]).toBe(true);
     expect(obsidianMarkdownlintCli2Config.config?.[PLUGIN_NAME_AS_CODE_RULE_NAME]).toBe(true);
   });
 
-  it('should register both name rules when the generic configuration has no custom rules', async () => {
+  it('should register the three name rules when the generic configuration has no custom rules', async () => {
     vi.resetModules();
     vi.doMock('@mnaoumov/typescript-dev-toolkit/linters/markdownlint-cli2-config', () => ({ obsidianDevUtilsConfig: { config: {} } }));
     const { obsidianMarkdownlintCli2Config: config } = await import('./markdownlint-cli2-config.ts');
-    expect(config.customRules).toHaveLength(2);
+    expect(config.customRules).toHaveLength(3);
   });
 });

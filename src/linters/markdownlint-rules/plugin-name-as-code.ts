@@ -25,6 +25,9 @@
  * carries `<!-- markdownlint-disable-line plugin-name-as-code -- quotes the reporter -->` instead, which names the
  * exception and its reason where it is.
  *
+ * A name followed by `: ` and a sentence-case word, in a code span or not, opens a command name (`Plugin: Command`) and is left to
+ * `command-name-as-code`, which writes the whole command as one code span.
+ *
  * Not attempted: a multi-word name broken across two lines of one paragraph.
  */
 
@@ -56,6 +59,13 @@ const EXCLUDED_LINE_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
+ * What follows a plugin name that opens a command name, `Plugin: Command` or `Plugin: `Command``, its first word in
+ * sentence case: that name is `command-name-as-code`'s, whose fix writes it as one code span, while this rule's fix
+ * would code the plugin name alone. The same test as that rule's, so neither leaves a name to the other unreported.
+ */
+const COMMAND_SEPARATOR_REGEXP = /^: `?\p{Lu}[^\s\p{Lu}`]*(?:[\s`]|$)/u;
+
+/**
  * A markdownlint rule requiring a plugin name in markdown to be marked as code.
  */
 export const pluginNameAsCodeRule: Rule = {
@@ -80,7 +90,7 @@ export const pluginNameAsCodeRule: Rule = {
       for (const match of findPluginNameMatches(line, pluginNames, EXCLUDED_LINE_PATTERNS)) {
         const column = match.index + 1;
         const isInProse = ranges.some((range) => range.start <= column && column + match.name.length <= range.end);
-        if (!isInProse) {
+        if (!isInProse || COMMAND_SEPARATOR_REGEXP.test(line.slice(match.index + match.name.length))) {
           continue;
         }
 
