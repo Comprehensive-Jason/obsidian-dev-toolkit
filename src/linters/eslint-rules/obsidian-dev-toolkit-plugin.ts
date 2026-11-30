@@ -5,6 +5,7 @@
  */
 import type { ESLint } from 'eslint';
 
+import { commandNameAsCodeInUi } from './command-name-as-code-in-ui.ts';
 import { manifestDescription } from './manifest-description.ts';
 import { manifestFundingUrl } from './manifest-funding-url.ts';
 import { manifestId } from './manifest-id.ts';
@@ -35,6 +36,7 @@ export const OBSIDIAN_DEV_TOOLKIT_ESLINT_PLUGIN_NAME = 'obsidian-dev-toolkit';
  */
 export const obsidianDevToolkitPlugin: ESLint.Plugin = {
   rules: {
+    'command-name-as-code-in-ui': commandNameAsCodeInUi,
     'manifest-description': manifestDescription,
     'manifest-funding-url': manifestFundingUrl,
     'manifest-id': manifestId,
