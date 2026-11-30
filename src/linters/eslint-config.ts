@@ -480,6 +480,22 @@ function getObsidianOverrideConfigs(context: EslintConfigContext): Linter.Config
     },
     {
       /*
+       * The community directory scorecard reports a `createElement()` call on any object, while
+       * `obsidianmd/prefer-create-el` skips one on a document whose window `obsidian.d.ts` types without Obsidian's
+       * helpers (`el.ownerDocument.createElement('span')`). The rule leaves the global `document.createElement(tag)`
+       * to that rule, so the two never report one call. Tests are exempt: a fixture may build any element.
+       */
+      files: context.sourceFiles,
+      ignores: context.testFiles,
+      plugins: {
+        'obsidian-dev-toolkit': obsidianDevToolkitPlugin
+      },
+      rules: {
+        'obsidian-dev-toolkit/no-create-element': 'error'
+      }
+    },
+    {
+      /*
        * A command name in UI is one code element for the whole `Plugin: Command` string, built with
        * `appendCodeBlock()`: never bold, plain, quoted, or with only the plugin name in code. It takes the same plugin
        * name options as `plugin-name-as-code-in-ui`. Tests are exempt: a fixture may build any text.

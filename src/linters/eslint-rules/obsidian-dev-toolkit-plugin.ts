@@ -11,6 +11,7 @@ import { manifestFundingUrl } from './manifest-funding-url.ts';
 import { manifestId } from './manifest-id.ts';
 import { manifestName } from './manifest-name.ts';
 import { noBareCodeElement } from './no-bare-code-element.ts';
+import { noCreateElement } from './no-create-element.ts';
 import { noDynamicNodeBuiltinImport } from './no-dynamic-node-builtin-import.ts';
 import { noLocalObsidianInternals } from './no-local-obsidian-internals.ts';
 import { noMonkeyAroundImport } from './no-monkey-around-import.ts';
@@ -42,6 +43,7 @@ export const obsidianDevToolkitPlugin: ESLint.Plugin = {
     'manifest-id': manifestId,
     'manifest-name': manifestName,
     'no-bare-code-element': noBareCodeElement,
+    'no-create-element': noCreateElement,
     'no-dynamic-node-builtin-import': noDynamicNodeBuiltinImport,
     'no-local-obsidian-internals': noLocalObsidianInternals,
     'no-monkey-around-import': noMonkeyAroundImport,
