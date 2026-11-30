@@ -10,6 +10,7 @@ import type {
 } from 'eslint';
 
 import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
+// eslint-disable-next-line import-x/no-rename-default -- `eslint-plugin-es-x` 10 names its default export `plugin`, which says nothing in a module about Obsidian plugins.
 import esX from 'eslint-plugin-es-x';
 
 import type { ObsidianRuntimeFloor } from '../obsidian-runtime.ts';
