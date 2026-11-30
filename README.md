@@ -14,7 +14,7 @@ npm install --save-dev @mnaoumov/obsidian-dev-toolkit
 
 The guides and the API reference are at <https://mnaoumov.dev/obsidian-dev-toolkit/>.
 
-Run `npx start-obsidian-for-debugging` to start Obsidian with its renderer debugging endpoint, and `npx generate-vscode-debug-config` in your plugin project to create a VS Code attach configuration matching the `esbuild` development source maps. See [Debugging plugins](docs/src/content/docs/guides/debugging.md) for starting Obsidian and the development build, and [Debugging in VS Code](docs/src/content/docs/guides/debugging-vscode.md) for binding TypeScript breakpoints and diagnosing source paths.
+Run `npx start-obsidian-for-debugging` to start Obsidian with its renderer debugging endpoint, and `npx generate-vscode-debug-config` in your plugin project to create a VS Code attach configuration matching the `esbuild` development source maps. See [Debugging plugins](https://mnaoumov.dev/obsidian-dev-toolkit/guides/debugging/) for starting Obsidian and the development build, and [Debugging in VS Code](https://mnaoumov.dev/obsidian-dev-toolkit/guides/debugging-vscode/) for binding TypeScript breakpoints and diagnosing source paths.
 
 `esbuild` builds include source-map ignore lists for shared debug and patching wrappers, so DevTools can link console messages to their callers. Extend the defaults with `ignoreListSources` or disable them with `ignoreListSources: false`; see the [bundler guide](https://mnaoumov.dev/obsidian-dev-toolkit/guides/bundlers/#esbuild).
 
@@ -31,7 +31,7 @@ codex plugin marketplace add mnaoumov/obsidian-dev-toolkit
 codex plugin add obsidian-dev-toolkit@obsidian-dev-toolkit
 ```
 
-Another agent that reads the format takes the skill folders as they are. See [AI agent skills](docs/src/content/docs/guides/agent-skills.md).
+Another agent that reads the format takes the skill folders as they are. See [AI agent skills](https://mnaoumov.dev/obsidian-dev-toolkit/guides/agent-skills/).
 
 ## Where it fits
 
