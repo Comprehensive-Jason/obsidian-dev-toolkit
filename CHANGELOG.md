@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## 13.2.0
+
+This release has 4 new features and 2 documentation changes. 1 maintenance commit (tests, build, CI, refactoring, dependencies) is not listed.
+
+### New
+
+- **linters:** add the `command-name-as-code` rule for `markdownlint`
+- **skills:** add the `lint` agent skill for plugin authors
+- **linters:** report createElement() on any object, as the scorecard does
+- **linters:** add the `command-name-as-code-in-ui` rule
+
+### Documentation
+
+- **readme:** link the guides on the docs site, not their source files
+- **readme:** add the Support section with the Buy Me a Coffee button
+
 ## 13.1.0
 
 This release has 11 new features, 9 fixes and 2 documentation changes. 2 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
