@@ -1,9 +1,9 @@
 ---
 title: AI agent skills
-description: One skill per area of a plugin built with the toolkit (build, test, release, demo vault), in the open Agent Skills format, installable in Claude Code, Codex and any agent that reads that format, and the evals that check the right skill fires.
+description: One skill per area of a plugin built with the toolkit (build, test, lint, release, demo vault), in the open Agent Skills format, installable in Claude Code, Codex and any agent that reads that format, and the evals that check the right skill fires.
 ---
 
-The toolkit's repository ships four agent skills, one per area of a plugin built with the toolkit. They give an AI coding agent working on your plugin the commands, the traps and the recovery steps of these guides in a form it loads only when the task needs it. The guides stay the reference; each skill links back to them.
+The toolkit's repository ships five agent skills, one per area of a plugin built with the toolkit. They give an AI coding agent working on your plugin the commands, the traps and the recovery steps of these guides in a form it loads only when the task needs it. The guides stay the reference; each skill links back to them.
 
 Each skill is one `SKILL.md` in the open [Agent Skills](https://agentskills.io/) format, a `name` and a `description` in the frontmatter and plain Markdown below, under `plugins/obsidian-dev-toolkit/skills/<name>/`. That folder is the only copy. The repository is also a plugin marketplace with one plugin, `obsidian-dev-toolkit`, which packages those skills for the agents that install plugins.
 
@@ -47,7 +47,8 @@ Whichever agent you use, the skills describe the newest toolkit release, so keep
 | --- | --- | --- |
 | `build` | `npm run build` and `npm run dev`, the bundler adapters, the mobile load check, deploying and reloading a development build, moving a plugin's own `esbuild` script to the toolkit | [Commands](/obsidian-dev-toolkit/guides/cli-commands/), [Bundlers](/obsidian-dev-toolkit/guides/bundlers/) |
 | `test` | The `unit-tests` and `integration-tests:*` projects, the `vmThreads` pool, a stale build refused by an integration project, the 30 s cap of an `evalInObsidian` closure | [Testing](/obsidian-dev-toolkit/guides/testing/), [End-to-end testing](/obsidian-dev-toolkit/guides/e2e-testing/) |
-| `release` | `npm run version`, `check-plugin` and each of its findings, `minAppVersion`, the reusable workflows and their pins, a release that stopped halfway | [Commands](/obsidian-dev-toolkit/guides/cli-commands/#version-management), [CI and Release](/obsidian-dev-toolkit/guides/ci-and-release/) |
+| `lint` | `npm run lint` and the other linters, the shared `ESLint` and `markdownlint` rules and how to fix their findings, `check-plugin --scanner` and the community directory's scorecard | [Commands](/obsidian-dev-toolkit/guides/cli-commands/#lint-lint-markdown-and-format), [Getting Started](/obsidian-dev-toolkit/guides/getting-started/#tool-names-in-markdown) |
+| `release` | `npm run version`, `check-plugin` and each of its manifest, `versions.json`, tag and asset findings, `minAppVersion`, the reusable workflows and their pins, a release that stopped halfway | [Commands](/obsidian-dev-toolkit/guides/cli-commands/#version-management), [CI and Release](/obsidian-dev-toolkit/guides/ci-and-release/) |
 | `demo-vault` | What a demo vault commits, the authoring rules, the coverage and button suites, the release archive | [Demo Vault](/obsidian-dev-toolkit/guides/demo-vault/) |
 
 An agent that installs the plugin shows them under the plugin's name, for example `obsidian-dev-toolkit:build`. Each description also names the neighboring skills it is not for, so a request about a failing release check does not load the build skill.
@@ -60,4 +61,4 @@ The skill text names no agent and no agent's own tools, so it reads the same in 
 
 The repository's own gate keeps the skills honest without a model: a unit test fails when a skill links a guide or heading that no longer exists, names an `npx` command or an import subpath the package does not have, lacks its eval case, carries a frontmatter field other than `name` and `description`, or names an agent or an agent-only feature outside a section marked as agent-specific, and when `plugin.json`'s version differs from `package.json`'s. The release writes the new version into `plugin.json` itself.
 
-The skill set and the eval format are re-implemented after the `opdk` plugin of [`obsidian-plugin-dev-kit`](https://github.com/Dimagious/obsidian-plugin-dev-kit) (MIT).
+The skill set and the eval format are re-implemented after the `opdk` plugin of [`obsidian-plugin-dev-kit`](https://github.com/Dimagious/obsidian-plugin-dev-kit) (MIT). The `lint` skill takes its structure and some of its fix wording from that plugin's `scanner` skill, rewritten for this toolkit's commands.

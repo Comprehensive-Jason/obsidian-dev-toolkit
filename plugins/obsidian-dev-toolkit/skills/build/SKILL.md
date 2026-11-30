@@ -1,6 +1,6 @@
 ---
 name: build
-description: Build, bundle or watch an Obsidian plugin that uses @mnaoumov/obsidian-dev-toolkit (`npm run build`, `npm run dev`, the esbuild, vite, rollup, webpack and parcel adapters). Use it when the build fails, when the mobile load check fails or a plugin works on desktop but dies on a phone ("failed to load", a top-level `require('crypto')`), when the development build does not reach the vault or does not hot reload, when the community directory says "File is unusually packed", or when moving a plugin's own esbuild script to the toolkit. Not for unit or integration tests (test), version bumps, tags and the community directory checks (release), or the demo vault (demo-vault).
+description: Build, bundle or watch an Obsidian plugin that uses @mnaoumov/obsidian-dev-toolkit (`npm run build`, `npm run dev`, the esbuild, vite, rollup, webpack and parcel adapters). Use it when the build fails, when the mobile load check fails or a plugin works on desktop but dies on a phone ("failed to load", a top-level `require('crypto')`), when the development build does not reach the vault or does not hot reload, when the community directory says "File is unusually packed", or when moving a plugin's own esbuild script to the toolkit. Not for unit or integration tests (test), version bumps, tags and the community directory checks (release), lint and scanner findings (lint), or the demo vault (demo-vault).
 ---
 
 # Build an Obsidian plugin with `@mnaoumov/obsidian-dev-toolkit`

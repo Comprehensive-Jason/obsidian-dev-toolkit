@@ -1,0 +1,58 @@
+---
+name: lint
+description: Lint an Obsidian plugin that uses @mnaoumov/obsidian-dev-toolkit and fix the findings (`npm run lint`, `npm run lint:fix`, `npm run lint:md`, `npm run format`, `npm run spellcheck`, `npx check-plugin --scanner`). Use it when lint fails, to read and fix a rule of the shared ESLint or markdownlint config (`obsidianmd/prefer-active-doc`, `prefer-window-timers`, `prefer-create-el`, `no-nodejs-modules`, `obsidian-dev-toolkit/no-create-element`, `prefer-active-window`, `prefer-component-ex`, `plugin-name-as-code`, `command-name-as-code-in-ui`, `tool-name-as-code`, an `es-x` runtime finding), when `lint:fix` and `format` keep undoing each other, or to see what the community directory's scanner and scorecard will report and fix it. Not for build or mobile-load failures (build), failing tests (test), manifest, `versions.json`, tag and release checks (release), or the demo vault (demo-vault).
+---
+
+# Lint an Obsidian plugin with `@mnaoumov/obsidian-dev-toolkit`
+
+Run every command from the plugin root. The plugin name the rules know comes from `manifest.json`. Full guides: [Lint, Lint Markdown and Format](https://mnaoumov.dev/obsidian-dev-toolkit/guides/cli-commands/#lint-lint-markdown-and-format), [Check Against the Community Directory](https://mnaoumov.dev/obsidian-dev-toolkit/guides/cli-commands/#check-against-the-community-directory) and [Tool names in Markdown](https://mnaoumov.dev/obsidian-dev-toolkit/guides/getting-started/#tool-names-in-markdown).
+
+## Which command
+
+| Question | Command |
+| --- | --- |
+| Does the code pass the shared `ESLint` config? | `npm run lint` (a warning fails it too) |
+| Fix what has an autofix | `npm run lint:fix`, then `npm run format`, then `npm run lint` again |
+| Markdown (`README.md`, docs) | `npm run lint:md`, `npm run lint:md:fix` |
+| Formatting | `npm run format:check`, `npm run format` |
+| Spelling | `npm run spellcheck` |
+| Everything a commit or release runs | `npm run gate` |
+| What will the community directory's scanner report? | `npx check-plugin --scanner` (downloads and runs the scanner's own action: minutes, needs network) |
+
+`ESLint` is type-aware and reads the generated files, so run `npm run build` first on a fresh clone. A project with no config of its own gets the toolkit's template copied in on the first run (`eslint.config.mts`, `.markdownlint-cli2.mjs`, `dprint.json`).
+
+## The scanner and the scorecard
+
+`npx check-plugin --scanner` runs the `obsidianmd/obsidian-workflows` action itself, with the scanner's own `ESLint` and `Stylelint` rulesets, so its answer is the directory's, not a copy that could drift. It exits `1` on an error; `--no-strict` reports the policy findings as warnings. The shared config already carries `eslint-plugin-obsidianmd`'s recommended rules plus the toolkit's own rules for the scorecard warnings that rule set misses, so a clean `npm run lint` is most of the way there. A finding the scanner reports and your own lint does not is a finding the directory reports too: the usual one is an `eslint-disable` comment naming a rule from a plugin the scanner does not load. Fix the code rather than disabling the rule.
+
+## Fixing common findings
+
+| Finding | Fix |
+| --- | --- |
+| `obsidianmd/prefer-active-doc` | `document.x` becomes `activeDocument.x`. |
+| `obsidian-dev-toolkit/prefer-active-window` | `window.innerWidth` becomes `activeWindow.innerWidth`. Timers, animation frames, `open` and the listener methods stay on `window`. It is a suggestion, not an autofix, since it changes which window is read. |
+| `obsidianmd/prefer-window-timers` | `setTimeout(...)` becomes `window.setTimeout(...)`; the same for `setInterval`, `clearTimeout`, `clearInterval`. |
+| `obsidianmd/prefer-create-el`, `obsidian-dev-toolkit/no-create-element` | `document.createElement('span')` becomes `parentEl.createSpan()` (or `createDiv()`, `createEl(tag)`), on the element it goes into. The second rule reports `createElement()` on any object, `ownerDocument` and `activeDocument` included, as the scorecard does. |
+| `obsidianmd/no-nodejs-modules`, `import-x/no-nodejs-modules` | A Node builtin is allowed only in a `src/**/desktop-*.ts` module. Move the code there, and reach it from the caller through a dynamic `import()` gated by `Platform.isDesktopApp`. A Node builtin itself is never loaded by a dynamic `import()` (`obsidian-dev-toolkit/no-dynamic-node-builtin-import`). |
+| `obsidian-dev-toolkit/prefer-component-ex` | Extend `ComponentEx` from `@mnaoumov/obsidian-lib` instead of Obsidian's `Component`; the autofix swaps it. |
+| `obsidian-dev-toolkit/no-monkey-around-import` | Patch through `MonkeyAroundComponent` or `patchMethod` from `@mnaoumov/obsidian-lib`, never `monkey-around` directly. |
+| `obsidian-dev-toolkit/no-bare-code-element` | Build inline code in UI with `appendCodeBlock()` from `@mnaoumov/obsidian-lib`, not `createEl('code')`. |
+| `plugin-name-as-code`, `plugin-name-as-code-in-ui`, `command-name-as-code-in-ui` | A plugin name is code: backticks in comments and Markdown, `appendCodeBlock()` in UI. A command name is one code element for the whole `Plugin: Command` string. A name that is an ordinary word in your text goes in the rule's `excludedPluginNames`, never a rule turned off. |
+| `tool-name-as-code` (Markdown) | `npm run lint:md:fix` wraps the name in backticks. Extend the list with `additionalToolNames`, narrow it with `excludedToolNames`. |
+| `obsidian-dev-toolkit/no-split-sentence-locale-keys` | One translation key per sentence with a named placeholder, not `part1` / `part2`; place an element with `tFragment()`. |
+| An `es-x/no-...` finding | The builtin is newer than the plugin's `runtimeFloor` (default `es2022`). Use an older equivalent, or raise the floor where every target runtime has it. |
+| `typescript-dev-toolkit/readonly-interface-members` | Mark the property `readonly`; genuinely mutable state keeps a disable on that property with the reason. |
+| `typescript-dev-toolkit/no-keyword-identifiers` | Rename a binding such as `module` or `event` to `$module` / `$event`. |
+| `obsidian-dev-toolkit/workaround-canary` | A workaround marker needs an integration test titled `workaround canary <id>: ...`; see the test skill. |
+| A manifest rule (`manifest-id`, `manifest-description`, `obsidianmd/validate-manifest`) | Edit `manifest.json`; the release skill covers the community directory's manifest rules. |
+
+A genuine exception disables one rule on one line with its reason, never a whole file. Do not disable `obsidianmd/*` rules: the directory's runner turns an inline disable of them into an error.
+
+## Traps
+
+- **`lint:fix` and `format` undo each other**: `dprint.json` needs `"useBraces": "always"` and `"importDeclaration.sortNamedImports": "maintain"`. A project from an older template adds both by hand.
+- **A warning about another `ESLint` major under `eslint-plugin-obsidianmd`**: some recommended core rules are silently dropped. Add `"overrides": { "eslint": "$eslint" }` to `package.json` and run `npm install`; `npm dedupe` cannot fix it.
+- **The demo vault's `demoSetup.ts` and `startup.ts` are linted as source**, so the project's `tsconfig.json` must cover them.
+- **CSS**: nothing lints it by default. The opt-in theme-tokens config is `obsidianTokenOnlyStylelintConfig` (`@mnaoumov/obsidian-dev-toolkit/linters/stylelint-config`); see [Lint CSS for Theme Tokens Only](https://mnaoumov.dev/obsidian-dev-toolkit/guides/cli-commands/#lint-css-for-theme-tokens-only). The scanner checks CSS regardless, so `npx check-plugin --scanner` is the way to see its CSS findings.
+
+<!-- Structure and some fix wording adapted from the scanner skill of obsidian-plugin-dev-kit (https://github.com/Dimagious/obsidian-plugin-dev-kit), MIT, Copyright (c) 2026 Dmitriy Yurkin. -->
