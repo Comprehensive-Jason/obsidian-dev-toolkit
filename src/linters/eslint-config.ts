@@ -480,6 +480,21 @@ function getObsidianOverrideConfigs(context: EslintConfigContext): Linter.Config
     },
     {
       /*
+       * A command name in UI is one code element for the whole `Plugin: Command` string, built with
+       * `appendCodeBlock()`: never bold, plain, quoted, or with only the plugin name in code. It takes the same plugin
+       * name options as `plugin-name-as-code-in-ui`. Tests are exempt: a fixture may build any text.
+       */
+      files: context.sourceFiles,
+      ignores: context.testFiles,
+      plugins: {
+        'obsidian-dev-toolkit': obsidianDevToolkitPlugin
+      },
+      rules: {
+        'obsidian-dev-toolkit/command-name-as-code-in-ui': 'error'
+      }
+    },
+    {
+      /*
        * A translated sentence is one string with named placeholders, never `part1` + an inline value + `part2`: a
        * translator cannot reorder fragments. Only the translation files under an `i18n/locales/` folder are checked,
        * since `part1` is an ordinary key anywhere else. Tests are exempt.

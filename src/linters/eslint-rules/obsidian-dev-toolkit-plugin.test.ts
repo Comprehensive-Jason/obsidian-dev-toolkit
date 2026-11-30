@@ -17,6 +17,7 @@ describe('obsidianDevToolkitPlugin', () => {
 
   it('should carry the Obsidian rules alone', () => {
     expect(Object.keys(obsidianDevToolkitPlugin.rules ?? {}).sort()).toEqual([
+      'command-name-as-code-in-ui',
       'manifest-description',
       'manifest-funding-url',
       'manifest-id',
