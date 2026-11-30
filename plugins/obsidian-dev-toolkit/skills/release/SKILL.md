@@ -1,6 +1,6 @@
 ---
 name: release
-description: Check, cut and publish a release of an Obsidian plugin that uses @mnaoumov/obsidian-dev-toolkit (`npm run version`, `npx check-plugin`, `npx update-workflow-pins`, the reusable `obsidian-plugin-ci.yml`, `obsidian-plugin-release.yml` and `obsidian-plugin-attest-release-assets.yml` workflows). Use it to bump the version, tag and publish, release a beta for BRAT, read a failing community directory check (manifest, `versions.json`, tag, assets, scanner, API version floor), fix `workflow-pin-version-mismatch`, set `minAppVersion`, or recover a release that stopped halfway. Not for build or mobile-load failures (build), failing tests (test) or the demo vault's content and suites (demo-vault).
+description: Check, cut and publish a release of an Obsidian plugin that uses @mnaoumov/obsidian-dev-toolkit (`npm run version`, `npx check-plugin`, `npx update-workflow-pins`, the reusable `obsidian-plugin-ci.yml`, `obsidian-plugin-release.yml` and `obsidian-plugin-attest-release-assets.yml` workflows). Use it to bump the version, tag and publish, release a beta for BRAT, read a failing community directory check (manifest, `versions.json`, tag, assets, API version floor), fix `workflow-pin-version-mismatch`, set `minAppVersion`, or recover a release that stopped halfway. Not for build or mobile-load failures (build), failing tests (test), lint, scanner or scorecard findings in the code and CSS (lint), or the demo vault's content and suites (demo-vault).
 ---
 
 # Release an Obsidian plugin with `@mnaoumov/obsidian-dev-toolkit`
@@ -43,7 +43,7 @@ Every stable release sets `minAppVersion` to the latest public desktop Obsidian,
 | `workflow-pin-version-mismatch`, `workflow-pin-not-release` | A `uses: mnaoumov/obsidian-dev-toolkit/...@<pin>` line names another release than the installed toolkit. Run `npx update-workflow-pins` and commit it with the lockfile. |
 | `build-script-missing`, `build-script-not-toolkit` (warnings) | The directory rebuilds `main.js` with the `build` script. Make it run the toolkit's production build. |
 | `--api-version` reports a floor above `minAppVersion` | Guard the newer API with `requireApiVersion()`, or raise the minimum. |
-| A scanner finding your `npm run lint` does not report | The directory reports it too, for example an `eslint-disable` naming a rule the scanner does not load. Fix it in the source. |
+| A `--scanner` finding in the code or CSS | The directory reports it too. Fix it in the source; the lint skill covers reading and fixing these. |
 
 ## Stop and recover
 

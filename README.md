@@ -20,7 +20,7 @@ Run `npx start-obsidian-for-debugging` to start Obsidian with its renderer debug
 
 ## AI agent skills
 
-This repository also ships four agent skills for an AI coding agent working on your plugin, `build`, `test`, `release` and `demo-vault`, written from the guides in the open Agent Skills format. The repository is a plugin marketplace that `Claude Code` and `Codex` both install:
+This repository also ships five agent skills for an AI coding agent working on your plugin, `build`, `test`, `lint`, `release` and `demo-vault`, written from the guides in the open Agent Skills format. The repository is a plugin marketplace that `Claude Code` and `Codex` both install:
 
 ```text
 /plugin install obsidian-dev-toolkit --marketplace mnaoumov/obsidian-dev-toolkit
