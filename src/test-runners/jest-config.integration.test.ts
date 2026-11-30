@@ -83,7 +83,7 @@ beforeAll(() => {
     `
   );
   // `jest-environment-jsdom` has no `TextEncoder` / `TextDecoder` of its own, and an `obsidian-lib` plugin's `onload`
-  // encodes text; this package's setup supplies Node's.
+  // encodes text; the shared setup (`restoreNodeWebGlobals` from `@mnaoumov/typescript-test-toolkit`) supplies Node's.
   writeFixtureFile(
     'src/text-codec.test.ts',
     dedent`
