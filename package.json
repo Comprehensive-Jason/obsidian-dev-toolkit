@@ -79,6 +79,26 @@
         "default": "./dist/lib/cjs/bundlers/esbuild-impl/*.cjs"
       }
     },
+    "./demo-films": {
+      "import": {
+        "types": "./dist/lib/esm/demo-films/index.d.mts",
+        "default": "./dist/lib/esm/demo-films/index.mjs"
+      },
+      "require": {
+        "types": "./dist/lib/cjs/demo-films/index.d.cts",
+        "default": "./dist/lib/cjs/demo-films/index.cjs"
+      }
+    },
+    "./demo-films/*": {
+      "import": {
+        "types": "./dist/lib/esm/demo-films/*.d.mts",
+        "default": "./dist/lib/esm/demo-films/*.mjs"
+      },
+      "require": {
+        "types": "./dist/lib/cjs/demo-films/*.d.cts",
+        "default": "./dist/lib/cjs/demo-films/*.cjs"
+      }
+    },
     "./docs-site": {
       "import": {
         "types": "./dist/lib/esm/docs-site/index.d.mts",
@@ -208,6 +228,7 @@
     "archive-demo-vault": "bin/archive-demo-vault.mjs",
     "check-plugin": "bin/check-plugin.mjs",
     "deploy-to-device": "bin/deploy-to-device.mjs",
+    "encode-demo-films": "bin/encode-demo-films.mjs",
     "generate-coverage-badge": "bin/generate-coverage-badge.mjs",
     "generate-vscode-debug-config": "bin/generate-vscode-debug-config.mjs",
     "start-obsidian-for-debugging": "bin/start-obsidian-for-debugging.mjs",
@@ -393,6 +414,7 @@
     "@parcel/core": "^2.16.4",
     "@parcel/plugin": "^2.16.4",
     "@parcel/types": "^2.16.4",
+    "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/postcss": "^4.3.3",
     "babel-preset-solid": "^1.9.16",
     "css-loader": "^7.1.5",
@@ -426,6 +448,9 @@
       "optional": true
     },
     "@parcel/types": {
+      "optional": true
+    },
+    "@resvg/resvg-js": {
       "optional": true
     },
     "@tailwindcss/postcss": {
