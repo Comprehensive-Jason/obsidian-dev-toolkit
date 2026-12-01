@@ -36,6 +36,23 @@ Everything is derived from `proseSeed` (a nonnegative safe integer, default 1): 
 
 `PERFORMANCE_VAULT_PLANTED_TERMS` lists four rare terms with known document frequencies: filler note `i` (in path order) contains, once, each term whose `interval` divides `i`, so a term occurs in exactly `Math.ceil(fillerCount / interval)` notes. The intervals are 10, 100, 1,000 and 10,000 (`zq10x`, `zq100x`, `zq1000x`, `zq10000x`); at the default size, with 33,948 filler notes, that is 3,395, 340, 34 and 4 notes. No vocabulary word or rare token contains `q`, so nothing else matches them. The planted terms follow the first word of a note. Scenario notes keep their fixed prose in both modes.
 
+## CJK prose
+
+```typescript
+import {
+  generatePerformanceVault,
+  PERFORMANCE_VAULT_PLANTED_CJK_TERMS
+} from '@mnaoumov/obsidian-dev-toolkit/test-runners/performance-vault';
+
+const files = generatePerformanceVault({ cjkShare: 0.1, prose: 'varied' });
+```
+
+`cjkShare` (default 0) selects the fraction of filler notes written in CJK prose, rounded down, like `cyrillicShare`; the two together may not exceed 1. The CJK notes follow the Cyrillic ones in path order and cycle through Chinese, Japanese and Korean. The default of 0 leaves every corpus byte-for-byte as it was before the option existed.
+
+With `prose: 'varied'`, each language has its own Zipf-drawn vocabulary of 20,000 words. Chinese words are built from 2,000 CJK Unified Ideographs, one character for the 100 most frequent words, two up to rank 5,000 and three beyond. Japanese words are one to four kana, hiragana and katakana. Korean words are one to four Hangul syllables from a pool of 1,596. Chinese and Japanese are written as those languages are, with no space between words and `。` ending each sentence, so an index has to segment them by character; an ASCII token in them (a planted Latin term or an id-like rare token) is set off by spaces. Korean separates words with spaces. Rare letter tokens in CJK notes are drawn from the same character pool by frequency. With repeated prose, each CJK note repeats one ordinary sentence in its language.
+
+`PERFORMANCE_VAULT_PLANTED_CJK_TERMS` measures postings of single CJK characters and CJK character pairs: CJK note `i` (its position among the CJK notes) contains, once, each term whose `interval` divides `i`, so a term occurs in exactly `Math.ceil(cjkCount / interval)` notes. The intervals are 10, 100, 1,000 and 10,000, and the terms alternate one and two characters (`㐀`, `㐁㐂`, `㐃`, `㐄㐅`). They come from CJK Unified Ideographs Extension A, which no generated word uses, so nothing else contains them. The Latin planted terms keep their frequency across all filler notes, CJK ones included.
+
 ## Scenarios
 
 The default scenarios preserve the `Advanced Metadata Cache` performance suites' paths:
