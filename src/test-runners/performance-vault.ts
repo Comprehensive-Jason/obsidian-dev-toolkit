@@ -53,6 +53,15 @@ export interface PerformanceVaultPlantedTerm {
 }
 
 /**
+CJK terms planted in `'varied'` CJK filler notes: the CJK filler note of CJK index `i` (its position among the CJK
+notes) contains each term whose `interval` divides `i`, so a term occurs in exactly `Math.ceil(cjkCount / interval)`
+notes, once in each. Terms of one and two characters alternate. Their characters come from CJK Unified Ideographs
+Extension A, which no generated word draws from, so the corpus never produces them otherwise.
+ */
+export const PERFORMANCE_VAULT_PLANTED_CJK_TERMS: readonly PerformanceVaultPlantedTerm[] = ['\u{3400}', '\u{3401}\u{3402}', '\u{3403}', '\u{3404}\u{3405}']
+  .map((term, index) => ({ interval: PLANTED_TERM_INTERVAL_BASE ** (index + 1), term }));
+
+/**
 How filler notes are written: one repeated sentence, or seeded Zipf-distributed words.
  */
 export type PerformanceVaultProse = 'repeated' | 'varied';
@@ -76,6 +85,13 @@ export const PERFORMANCE_VAULT_VOCABULARY_SIZE = 20_000;
 Options for an exactly sized performance corpus.
  */
 export interface GeneratePerformanceVaultOptions {
+  /**
+  Fraction of filler notes using CJK prose, rounded down; they follow the Cyrillic ones and cycle through Chinese,
+  Japanese kana and Korean Hangul. Chinese and Japanese are written without spaces between words, as those languages
+  are, so an index has to segment them by character. Defaults to 0, which leaves every corpus byte-identical to one
+  generated without the option. `cyrillicShare + cjkShare` must not exceed 1.
+   */
+  readonly cjkShare?: number;
   /**
   Fraction of filler notes using Cyrillic prose, rounded down. Defaults to 0.25.
    */
@@ -106,7 +122,8 @@ export interface GeneratePerformanceVaultOptions {
   readonly noteCount?: number;
   /**
   How filler notes are written. `'repeated'` (the default) repeats one sentence per language. `'varied'` samples
-  seeded, Zipf-distributed words from a synthetic vocabulary per language and plants {@link PERFORMANCE_VAULT_PLANTED_TERMS}.
+  seeded, Zipf-distributed words from a synthetic vocabulary per language and plants {@link PERFORMANCE_VAULT_PLANTED_TERMS},
+  and {@link PERFORMANCE_VAULT_PLANTED_CJK_TERMS} in the CJK notes.
    */
   readonly prose?: PerformanceVaultProse;
   /**
@@ -128,7 +145,11 @@ export interface GeneratePerformanceVaultOptions {
 
 const ENGLISH_PROSE = 'A day of reading and writing brings new ideas about books, meetings and ordinary life. ';
 const CYRILLIC_PROSE = '\u{414}\u{435}\u{43D}\u{44C} \u{447}\u{438}\u{442}\u{430}\u{43D}\u{43D}\u{44F} \u{456} \u{43F}\u{438}\u{441}\u{44C}\u{43C}\u{430} \u{43F}\u{440}\u{438}\u{43D}\u{43E}\u{441}\u{438}\u{442}\u{44C} \u{43D}\u{43E}\u{432}\u{456} \u{456}\u{434}\u{435}\u{457} \u{43F}\u{440}\u{43E} \u{43A}\u{43D}\u{438}\u{433}\u{438} \u{442}\u{430} \u{436}\u{438}\u{442}\u{442}\u{44F}. ';
+const CHINESE_PROSE = '\u{4ECA}\u{5929}\u{8BFB}\u{4E66}\u{548C}\u{5199}\u{4F5C}\u{5E26}\u{6765}\u{5173}\u{4E8E}\u{751F}\u{6D3B}\u{7684}\u{65B0}\u{60F3}\u{6CD5}\u{3002}';
+const JAPANESE_PROSE = '\u{304D}\u{3087}\u{3046}\u{306F}\u{307B}\u{3093}\u{3092}\u{3088}\u{3093}\u{3067}\u{3066}\u{304C}\u{307F}\u{3092}\u{304B}\u{304D}\u{307E}\u{3057}\u{305F}\u{3002}';
+const KOREAN_PROSE = '\u{C624}\u{B298} \u{CC45}\u{C744} \u{C77D}\u{ACE0} \u{D3B8}\u{C9C0}\u{B97C} \u{C4F0}\u{BA70} \u{C0C8}\u{B85C}\u{C6B4} \u{C0DD}\u{AC01}\u{C744} \u{D569}\u{B2C8}\u{B2E4}. ';
 const ENCODER = new TextEncoder();
+const DEFAULT_CJK_SHARE = 0;
 const DEFAULT_CYRILLIC_SHARE = 0.25;
 const DEFAULT_DELETION_COUNT = 1000;
 const DEFAULT_FILES_PER_FOLDER = 30;
@@ -140,6 +161,7 @@ const DEFAULT_PROSE_SEED = 1;
 const DEFAULT_RARE_TOKEN_SHARE = 0.02;
 const DEFAULT_TOTAL_BYTES = 110_000_000;
 const DEFAULT_OPTIONS: Required<GeneratePerformanceVaultOptions> = {
+  cjkShare: DEFAULT_CJK_SHARE,
   cyrillicShare: DEFAULT_CYRILLIC_SHARE,
   deletionCount: DEFAULT_DELETION_COUNT,
   filesPerFolder: DEFAULT_FILES_PER_FOLDER,
@@ -163,6 +185,27 @@ const CYRILLIC_CONSONANTS = '\u{431}\u{432}\u{433}\u{434}\u{436}\u{437}\u{43A}\u
 const CYRILLIC_VOWELS = '\u{430}\u{435}\u{438}\u{456}\u{43E}\u{443}\u{44F}\u{44E}';
 const ENGLISH_VOCABULARY_SALT = 1;
 const CYRILLIC_VOCABULARY_SALT = 2;
+const CHINESE_VOCABULARY_SALT = 4;
+const JAPANESE_VOCABULARY_SALT = 5;
+const KOREAN_VOCABULARY_SALT = 6;
+// The CJK unit pools are code-point runs, so they are spelled by range rather than by letter. None reaches CJK Unified
+// Ideographs Extension A (U+3400-U+4DBF), where the planted CJK terms live.
+const CHINESE_FIRST_CODE_POINT = 0x4E_00;
+const CHINESE_CHARACTER_COUNT = 2000;
+const CHINESE_CODE_POINT_STEP = 10;
+const HIRAGANA_FIRST_CODE_POINT = 0x30_41;
+const KATAKANA_FIRST_CODE_POINT = 0x30_A1;
+const KANA_COUNT = 83;
+const HANGUL_FIRST_CODE_POINT = 0xAC_00;
+const HANGUL_SYLLABLE_COUNT = 1596;
+const HANGUL_CODE_POINT_STEP = 7;
+// Chinese words are mostly one or two characters long: the 100 most frequent take one, then two, and the rarest three.
+const CHINESE_ONE_CHARACTER_RANKS = 100;
+const CHINESE_TWO_CHARACTER_RANKS = 5000;
+const CHINESE_MAXIMUM_CHARACTERS = 3;
+const CHINESE_MIDDLE_CHARACTERS = 2;
+const ASCII_START_REGEXP = /^[\u{21}-\u{7E}]/u;
+const CJK_LANGUAGES = ['chinese', 'japanese', 'korean'] as const;
 const MINIMUM_SENTENCE_WORDS = 6;
 const SENTENCE_WORD_SPREAD = 12;
 const MAXIMUM_SYLLABLES = 4;
@@ -193,6 +236,14 @@ const NOTE_SEED_SALT = 3;
 const BISECTION_PARTS = 2;
 const UINT32_RANGE = 0x1_00_00_00_00;
 
+interface BuildVocabularyParams {
+  readonly hasNoWordSpaces: boolean;
+  readonly lettersByFrequency: string;
+  readonly pickUnit: (this: void, random: () => number) => string;
+  readonly seed: number;
+  readonly unitCount: (this: void, rank: number) => number;
+}
+
 interface GenerateVariedProseParams {
   readonly plantedTerms: readonly string[];
   readonly rareTokenShare: number;
@@ -201,11 +252,23 @@ interface GenerateVariedProseParams {
   readonly vocabulary: Vocabulary;
 }
 
+type Language = 'chinese' | 'cyrillic' | 'english' | 'japanese' | 'korean';
+
+interface LanguageDefinition {
+  readonly buildVocabulary: (this: void, proseSeed: number) => Vocabulary;
+  readonly sentence: string;
+}
+
 interface Vocabulary {
   readonly cumulativeWeights: Float64Array;
   readonly entries: readonly VocabularyEntry[];
+  readonly hasNoWordSpaces: boolean;
   readonly rareLetters: string;
+  readonly sentenceEnd: string;
+  readonly sentenceEndBytes: number;
   readonly totalWeight: number;
+  readonly wordSeparator: string;
+  readonly wordSeparatorBytes: number;
 }
 
 interface VocabularyEntry {
@@ -213,6 +276,68 @@ interface VocabularyEntry {
   readonly capitalized: string;
   readonly word: string;
 }
+
+const CHINESE_CHARACTERS = codePointRun(CHINESE_FIRST_CODE_POINT, CHINESE_CHARACTER_COUNT, CHINESE_CODE_POINT_STEP);
+const KANA = codePointRun(HIRAGANA_FIRST_CODE_POINT, KANA_COUNT, 1) + codePointRun(KATAKANA_FIRST_CODE_POINT, KANA_COUNT, 1);
+const HANGUL_SYLLABLES = codePointRun(HANGUL_FIRST_CODE_POINT, HANGUL_SYLLABLE_COUNT, HANGUL_CODE_POINT_STEP);
+
+const LANGUAGES: Readonly<Record<Language, LanguageDefinition>> = {
+  chinese: {
+    buildVocabulary: (proseSeed) =>
+      buildVocabulary({
+        hasNoWordSpaces: true,
+        lettersByFrequency: CHINESE_CHARACTERS,
+        pickUnit: (random) => pick(CHINESE_CHARACTERS, random),
+        seed: mixSeed(proseSeed, CHINESE_VOCABULARY_SALT),
+        unitCount: (rank) => rank < CHINESE_ONE_CHARACTER_RANKS ? 1 : (rank < CHINESE_TWO_CHARACTER_RANKS ? CHINESE_MIDDLE_CHARACTERS : CHINESE_MAXIMUM_CHARACTERS)
+      }),
+    sentence: CHINESE_PROSE
+  },
+  cyrillic: {
+    buildVocabulary: (proseSeed) =>
+      buildVocabulary({
+        hasNoWordSpaces: false,
+        lettersByFrequency: CYRILLIC_LETTERS_BY_FREQUENCY,
+        pickUnit: (random) => pick(CYRILLIC_CONSONANTS, random) + pick(CYRILLIC_VOWELS, random),
+        seed: mixSeed(proseSeed, CYRILLIC_VOCABULARY_SALT),
+        unitCount: syllableCount
+      }),
+    sentence: CYRILLIC_PROSE
+  },
+  english: {
+    buildVocabulary: (proseSeed) =>
+      buildVocabulary({
+        hasNoWordSpaces: false,
+        lettersByFrequency: ENGLISH_LETTERS_BY_FREQUENCY,
+        pickUnit: (random) => pick(ENGLISH_CONSONANTS, random) + pick(ENGLISH_VOWELS, random),
+        seed: mixSeed(proseSeed, ENGLISH_VOCABULARY_SALT),
+        unitCount: syllableCount
+      }),
+    sentence: ENGLISH_PROSE
+  },
+  japanese: {
+    buildVocabulary: (proseSeed) =>
+      buildVocabulary({
+        hasNoWordSpaces: true,
+        lettersByFrequency: KANA,
+        pickUnit: (random) => pick(KANA, random),
+        seed: mixSeed(proseSeed, JAPANESE_VOCABULARY_SALT),
+        unitCount: syllableCount
+      }),
+    sentence: JAPANESE_PROSE
+  },
+  korean: {
+    buildVocabulary: (proseSeed) =>
+      buildVocabulary({
+        hasNoWordSpaces: false,
+        lettersByFrequency: HANGUL_SYLLABLES,
+        pickUnit: (random) => pick(HANGUL_SYLLABLES, random),
+        seed: mixSeed(proseSeed, KOREAN_VOCABULARY_SALT),
+        unitCount: syllableCount
+      }),
+    sentence: KOREAN_PROSE
+  }
+};
 
 /**
  * Generates a deterministic corpus without reading environment variables or writing files.
@@ -223,6 +348,7 @@ interface VocabularyEntry {
  */
 export function generatePerformanceVault(options: GeneratePerformanceVaultOptions = {}): Record<string, string> {
   const {
+    cjkShare,
     cyrillicShare,
     deletionCount,
     filesPerFolder,
@@ -257,32 +383,43 @@ export function generatePerformanceVault(options: GeneratePerformanceVaultOption
   const fillerCount = noteCount - fixtureCount;
   const remainingBytes = totalBytes - Object.values(files).reduce((sum, text) => sum + ENCODER.encode(text).length, 0);
   const cyrillicCount = Math.floor(fillerCount * cyrillicShare);
+  const cjkCount = Math.floor(fillerCount * cjkShare);
+  // The Cyrillic sentence is the longest of the repeated sentences.
   const minimumBytes = ENCODER.encode(CYRILLIC_PROSE).length;
   if (Math.floor(remainingBytes / fillerCount) < minimumBytes) {
     throw new RangeError('totalBytes must leave enough space for prose in every filler note');
   }
-  const vocabularies = prose === 'varied'
-    ? {
-      cyrillic: buildVocabulary(CYRILLIC_CONSONANTS, CYRILLIC_VOWELS, CYRILLIC_LETTERS_BY_FREQUENCY, mixSeed(proseSeed, CYRILLIC_VOCABULARY_SALT)),
-      english: buildVocabulary(ENGLISH_CONSONANTS, ENGLISH_VOWELS, ENGLISH_LETTERS_BY_FREQUENCY, mixSeed(proseSeed, ENGLISH_VOCABULARY_SALT))
-    }
-    : null;
+  const vocabularies = new Map<Language, Vocabulary>();
   const noteSeed = mixSeed(proseSeed, NOTE_SEED_SALT);
   for (let index = 0; index < fillerCount; index++) {
     const size = Math.floor(remainingBytes / fillerCount) + (index < remainingBytes % fillerCount ? 1 : 0);
-    const isCyrillic = index < cyrillicCount;
+    const cjkIndex = index - cyrillicCount;
+    const isCjk = cjkIndex >= 0 && cjkIndex < cjkCount;
+    const language: Language = index < cyrillicCount
+      ? 'cyrillic'
+      : (isCjk
+        ? ensureNonNullable(CJK_LANGUAGES[cjkIndex % CJK_LANGUAGES.length])
+        : 'english');
     let text: string;
-    if (vocabularies) {
-      const plantedTerms = PERFORMANCE_VAULT_PLANTED_TERMS.filter(({ interval }) => index % interval === 0).map(({ term }) => term);
+    if (prose === 'varied') {
+      const plantedTerms = [
+        ...selectPlantedTerms(PERFORMANCE_VAULT_PLANTED_TERMS, index),
+        ...(isCjk ? selectPlantedTerms(PERFORMANCE_VAULT_PLANTED_CJK_TERMS, cjkIndex) : [])
+      ];
+      let vocabulary = vocabularies.get(language);
+      if (!vocabulary) {
+        vocabulary = LANGUAGES[language].buildVocabulary(proseSeed);
+        vocabularies.set(language, vocabulary);
+      }
       text = generateVariedProse({
         plantedTerms,
         rareTokenShare,
         seed: mixSeed(noteSeed, index),
         size,
-        vocabulary: isCyrillic ? vocabularies.cyrillic : vocabularies.english
+        vocabulary
       });
     } else {
-      const sentence = isCyrillic ? CYRILLIC_PROSE : ENGLISH_PROSE;
+      const { sentence } = LANGUAGES[language];
       const sentenceBytes = ENCODER.encode(sentence).length;
       text = sentence.repeat(Math.floor(size / sentenceBytes)) + ' '.repeat(size % sentenceBytes);
     }
@@ -291,16 +428,18 @@ export function generatePerformanceVault(options: GeneratePerformanceVaultOption
   return files;
 }
 
-function buildVocabulary(consonants: string, vowels: string, lettersByFrequency: string, seed: number): Vocabulary {
+function buildVocabulary(params: BuildVocabularyParams): Vocabulary {
+  const { hasNoWordSpaces, lettersByFrequency, pickUnit, seed, unitCount } = params;
+  const sentenceEnd = hasNoWordSpaces ? '\u{3002}' : '. ';
+  const wordSeparator = hasNoWordSpaces ? '' : ' ';
   const random = createRandom(seed);
   const words: string[] = [];
   const seen = new Set<string>();
   while (words.length < PERFORMANCE_VAULT_VOCABULARY_SIZE) {
-    // Frequent words are short: ranks 0-8 take one syllable, 9-98 two, 99-998 three, the rest four.
-    const syllableCount = Math.min(MAXIMUM_SYLLABLES, 1 + Math.floor(Math.log10(words.length + 1)));
+    const count = unitCount(words.length);
     let word = '';
-    for (let syllable = 0; syllable < syllableCount; syllable++) {
-      word += pick(consonants, random) + pick(vowels, random);
+    for (let unit = 0; unit < count; unit++) {
+      word += pickUnit(random);
     }
     if (seen.has(word)) {
       continue;
@@ -321,9 +460,18 @@ function buildVocabulary(consonants: string, vowels: string, lettersByFrequency:
       capitalized: word.charAt(0).toUpperCase() + word.slice(1),
       word
     })),
+    hasNoWordSpaces,
     rareLetters: weightLetters(lettersByFrequency),
-    totalWeight: total
+    sentenceEnd,
+    sentenceEndBytes: ENCODER.encode(sentenceEnd).length,
+    totalWeight: total,
+    wordSeparator,
+    wordSeparatorBytes: wordSeparator.length
   };
+}
+
+function codePointRun(firstCodePoint: number, count: number, step: number): string {
+  return Array.from({ length: count }, (_, index) => String.fromCodePoint(firstCodePoint + index * step)).join('');
 }
 
 /* eslint-disable no-bitwise, no-magic-numbers -- Mulberry32 is defined by its 32-bit operations and constants. */
@@ -366,7 +514,7 @@ function generateRareToken(rareLetters: string, random: () => number): string {
 function generateVariedProse(params: GenerateVariedProseParams): string {
   const { plantedTerms, rareTokenShare, seed, size, vocabulary } = params;
   const random = createRandom(seed);
-  const { cumulativeWeights, entries, rareLetters, totalWeight } = vocabulary;
+  const { cumulativeWeights, entries, hasNoWordSpaces, rareLetters, sentenceEnd, sentenceEndBytes, totalWeight, wordSeparator, wordSeparatorBytes } = vocabulary;
   const parts: string[] = [];
   let bytes = 0;
   let wordsLeftInSentence = 0;
@@ -381,7 +529,7 @@ function generateVariedProse(params: GenerateVariedProseParams): string {
     const plantedTerm = isSentenceStart ? undefined : plantedTerms[plantedIndex];
     // A zero share draws nothing, so it leaves the random stream, and the corpus, exactly as 7.2.0 generated it.
     if (plantedTerm === undefined && !isSentenceStart && rareTokenShare > 0 && random() < rareTokenShare) {
-      word = generateRareToken(rareLetters, random);
+      word = setOffAscii(generateRareToken(rareLetters, random), hasNoWordSpaces);
       wordBytes = ENCODER.encode(word).length;
     } else if (plantedTerm === undefined) {
       const entry = ensureNonNullable(entries[sampleRank(cumulativeWeights, random() * totalWeight)]);
@@ -389,16 +537,18 @@ function generateVariedProse(params: GenerateVariedProseParams): string {
       wordBytes = entry.byteLength;
     } else {
       plantedIndex++;
-      word = plantedTerm;
-      wordBytes = plantedTerm.length;
+      word = setOffAscii(plantedTerm, hasNoWordSpaces);
+      wordBytes = ENCODER.encode(word).length;
     }
     wordsLeftInSentence--;
-    const separator = wordsLeftInSentence === 0 ? '. ' : ' ';
-    if (bytes + wordBytes + separator.length > size) {
+    const isSentenceEnd = wordsLeftInSentence === 0;
+    const separator = isSentenceEnd ? sentenceEnd : wordSeparator;
+    const separatorBytes = isSentenceEnd ? sentenceEndBytes : wordSeparatorBytes;
+    if (bytes + wordBytes + separatorBytes > size) {
       break;
     }
     parts.push(word, separator);
-    bytes += wordBytes + separator.length;
+    bytes += wordBytes + separatorBytes;
   }
   return parts.join('') + ' '.repeat(size - bytes);
 }
@@ -425,7 +575,7 @@ function pickMany(letters: string, count: number, random: () => number): string 
 
 function resolveOptions(options: GeneratePerformanceVaultOptions): Required<GeneratePerformanceVaultOptions> {
   const resolved = { ...DEFAULT_OPTIONS, ...options };
-  const { cyrillicShare, filesPerFolder, mentionInterval, prose, rareTokenShare, ...counts } = resolved;
+  const { cjkShare, cyrillicShare, filesPerFolder, mentionInterval, prose, rareTokenShare, ...counts } = resolved;
   for (const [name, value] of Object.entries({ ...counts, filesPerFolder, mentionInterval })) {
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
       throw new RangeError(`${name} must be a nonnegative safe integer`);
@@ -436,6 +586,9 @@ function resolveOptions(options: GeneratePerformanceVaultOptions): Required<Gene
   }
   if (!Number.isFinite(cyrillicShare) || cyrillicShare < 0 || cyrillicShare > 1) {
     throw new RangeError('cyrillicShare must be between zero and one');
+  }
+  if (!Number.isFinite(cjkShare) || cjkShare < 0 || cyrillicShare + cjkShare > 1) {
+    throw new RangeError('cjkShare must be at least zero, and cyrillicShare + cjkShare at most one');
   }
   if (!Number.isFinite(rareTokenShare) || rareTokenShare < 0 || rareTokenShare > 1) {
     throw new RangeError('rareTokenShare must be between zero and one');
@@ -460,6 +613,21 @@ function sampleRank(cumulativeWeights: Float64Array, target: number): number {
     }
   }
   return low;
+}
+
+function selectPlantedTerms(plantedTerms: readonly PerformanceVaultPlantedTerm[], index: number): string[] {
+  return plantedTerms.filter(({ interval }) => index % interval === 0).map(({ term }) => term);
+}
+
+// In prose written without spaces, an ASCII token (a planted Latin term or an id-like token) is set off by spaces, so it
+// never runs into the next one and keeps its word boundaries.
+function setOffAscii(token: string, hasNoWordSpaces: boolean): string {
+  return hasNoWordSpaces && ASCII_START_REGEXP.test(token) ? ` ${token} ` : token;
+}
+
+// Frequent words are short: ranks 0-8 take one syllable, 9-98 two, 99-998 three, the rest four.
+function syllableCount(rank: number): number {
+  return Math.min(MAXIMUM_SYLLABLES, 1 + Math.floor(Math.log10(rank + 1)));
 }
 
 // The letter of frequency rank `r` appears about `LETTER_WEIGHT_SCALE / (r + 1)` times, so common letters dominate and

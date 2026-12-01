@@ -9,6 +9,7 @@ import type { PerformanceVaultProse } from './performance-vault.ts';
 
 import {
   generatePerformanceVault,
+  PERFORMANCE_VAULT_PLANTED_CJK_TERMS,
   PERFORMANCE_VAULT_PLANTED_TERMS,
   PERFORMANCE_VAULT_VOCABULARY_SIZE
 } from './performance-vault.ts';
@@ -141,6 +142,55 @@ describe('generatePerformanceVault', { timeout: GENERATION_TIMEOUT_IN_MILLISECON
     expect(Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0)).toBe(10_000);
   });
 
+  it.each([0, 0.3, 0.75])('uses the requested CJK share %s for repeated prose without changing byte totals', (cjkShare) => {
+    const files = generatePerformanceVault({ ...SMALL_OPTIONS, cjkShare });
+    const filler = Object.entries(files).filter(([path]) => path.startsWith('big/'));
+    const cjkCount = Math.floor(filler.length * cjkShare);
+    const cyrillicCount = Math.floor(filler.length * 0.25);
+    expect(filler.filter(([, text]) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Hangul}]/u.test(text))).toHaveLength(cjkCount);
+    expect(filler.filter(([, text]) => /\p{Script=Cyrillic}/u.test(text))).toHaveLength(cyrillicCount);
+    const cjkTexts = filler.slice(cyrillicCount, cyrillicCount + cjkCount).map(([, text]) => text);
+    for (const [cjkIndex, text] of cjkTexts.entries()) {
+      const script = [/\p{Script=Han}/u, /\p{Script=Hiragana}/u, /\p{Script=Hangul}/u][cjkIndex % 3];
+      expect(text).toMatch(script ?? /^$/u);
+    }
+    expect(Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0)).toBe(10_000);
+  });
+
+  it('leaves every corpus unchanged at a zero CJK share', () => {
+    expect(fingerprint(generatePerformanceVault({ ...SMALL_OPTIONS, cjkShare: 0, prose: 'varied', rareTokenShare: 0 })))
+      .toBe('c654249f9ccd8653f0ae904c99c288a1c6ec1fd4c668cbe158a92c5a0a6bbff6');
+  });
+
+  it('writes varied CJK prose with planted one- and two-character terms at their intervals', () => {
+    const options = { ...SMALL_OPTIONS, cjkShare: 0.5, cyrillicShare: 0.25, noteCount: 12_000, prose: 'varied', totalBytes: 3_000_000 } as const;
+    const files = generatePerformanceVault(options);
+    expect(fingerprint(generatePerformanceVault(options))).toBe(fingerprint(files));
+    expect(Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0)).toBe(3_000_000);
+    const filler = Object.entries(files).filter(([path]) => path.startsWith('big/')).map(([, text]) => text);
+    const cyrillicCount = Math.floor(filler.length * 0.25);
+    const cjk = filler.slice(cyrillicCount, cyrillicCount + Math.floor(filler.length * 0.5));
+    const [chinese, japanese, korean] = [0, 1, 2].map((offset) => cjk.filter((_, index) => index % 3 === offset));
+    // Chinese and Japanese have no spaces between words: sentences end on the ideographic full stop, and only ASCII tokens are set off.
+    for (const text of [...(chinese ?? []), ...(japanese ?? [])]) {
+      expect(text).toContain('\u{3002}');
+      expect(text.trimEnd().split(' ').filter(Boolean).every((part) => /^[\u{21}-\u{7E}]+$/u.test(part) || !/[\u{21}-\u{7E}]/u.test(part))).toBe(true);
+    }
+    expect(chinese?.every((text) => /\p{Script=Han}/u.test(text))).toBe(true);
+    expect(japanese?.every((text) => /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) && !/\p{Script=Han}/u.test(text.replaceAll(/[\u{3400}-\u{4DBF}]/gu, '')))).toBe(true);
+    expect(korean?.every((text) => /\p{Script=Hangul}+ \p{Script=Hangul}+/u.test(text))).toBe(true);
+    for (const { interval, term } of PERFORMANCE_VAULT_PLANTED_CJK_TERMS) {
+      const holders = cjk.filter((text) => text.includes(term));
+      expect(holders).toHaveLength(Math.ceil(cjk.length / interval));
+      expect(holders.every((text) => text.split(term).length === 2)).toBe(true);
+      expect([...filler.slice(0, cyrillicCount), ...filler.slice(cyrillicCount + cjk.length)].some((text) => text.includes(term))).toBe(false);
+    }
+    // The Latin planted terms keep their frequency across the whole filler, CJK notes included.
+    for (const { interval, term } of PERFORMANCE_VAULT_PLANTED_TERMS) {
+      expect(filler.filter((text) => text.split(' ').includes(term))).toHaveLength(Math.ceil(filler.length / interval));
+    }
+  });
+
   it('supports no scenario notes and creates deterministic directory boundaries', () => {
     const files = generatePerformanceVault({ deletionCount: 0, filesPerFolder: 1, linkerCount: 0, mentionCount: 0, noteCount: 4, totalBytes: 1001 });
     expect(Object.keys(files)).toEqual(['delete-target.md', 'target.md', 'big/dir-0/file-0.md', 'big/dir-1/file-0.md']);
@@ -164,6 +214,9 @@ describe('generatePerformanceVault', { timeout: GENERATION_TIMEOUT_IN_MILLISECON
     { cyrillicShare: -0.1 },
     { cyrillicShare: 1.1 },
     { cyrillicShare: NaN },
+    { cjkShare: -0.1 },
+    { cjkShare: NaN },
+    { cjkShare: 0.8 },
     { prose: 'random' as PerformanceVaultProse },
     { proseSeed: -1 },
     { proseSeed: 0.5 },
