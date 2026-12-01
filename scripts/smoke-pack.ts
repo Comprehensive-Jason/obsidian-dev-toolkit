@@ -9,10 +9,12 @@ import { wrapCliTask } from '@mnaoumov/typescript-dev-toolkit/cli-utils';
 import { smokePack } from '@mnaoumov/typescript-dev-toolkit/pack-smoke';
 
 // These commands have no `--help`, so an unknown option proves the bin loads and parses its arguments, with no side
-// effect: run with no arguments, `deploy-to-device` calls `adb` and `start-obsidian-for-debugging` launches Obsidian.
+// effect: run with no arguments, `deploy-to-device` calls `adb`, `encode-demo-films` encodes the `demo-films` folder and
+// `start-obsidian-for-debugging` launches Obsidian.
 const BINS_WITHOUT_HELP = [
   'check-plugin',
   'deploy-to-device',
+  'encode-demo-films',
   'generate-coverage-badge',
   'generate-vscode-debug-config',
   'start-obsidian-for-debugging',
