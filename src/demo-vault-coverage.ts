@@ -576,6 +576,21 @@ export interface WikilinkDirectiveScanState {
 }
 
 /**
+ * What one line does to a fenced-block scan.
+ */
+interface FenceLine {
+  /**
+   * Whether the line opens or closes a fenced block, so it is fence syntax rather than content.
+   */
+  readonly isFenceLine: boolean;
+
+  /**
+   * The marker of the block open after the line, or `null` when the line leaves no block open.
+   */
+  readonly openFenceMarker: null | string;
+}
+
+/**
  * A `Try it` section being read, from its heading to the next heading of the same or a higher level.
  */
 interface TryItSection {
@@ -1039,6 +1054,8 @@ const FUNCTION_TYPE_PARAMETERS_REG_EXP = /^<[^>]*>\s*/;
 const ANGLE_BRACKETS_REG_EXP = /^<|>$/g;
 const CODE_BUTTON_FENCE_REG_EXP = /^\s*(?:```|~~~)\s*code-button\b/;
 const CODE_FENCE_REG_EXP = /^\s*(?:```|~~~)/;
+// A fence line split into its marker (a run of three or more backticks or tildes) and what follows it.
+const CODE_FENCE_PARTS_REG_EXP = /^\s*(?<marker>`{3,}|~{3,})(?<rest>.*)$/;
 const DEFAULT_EXCLUDED_NOTES = ['README.md'];
 const DEFAULT_START_NOTE = '00 Start.md';
 // It shipped as a warning while existing vaults were brought up to the check, and became an error once they were.
@@ -1157,13 +1174,14 @@ function buildMembers(methods: string[], properties: string[]): InterfaceMembers
 // demonstrated inside a fence is text, not navigation — and an inline directive can still name a line.
 function collectLinesOutsideFences(content: string): NoteLine[] {
   const noteLines: NoteLine[] = [];
-  let isInsideFence = false;
+  let openFenceMarker: null | string = null;
   for (const [index, line] of content.split('\n').entries()) {
-    if (CODE_FENCE_REG_EXP.test(line)) {
-      isInsideFence = !isInsideFence;
+    const fenceLine = readFenceLine(openFenceMarker, line);
+    if (fenceLine.isFenceLine) {
+      openFenceMarker = fenceLine.openFenceMarker;
       continue;
     }
-    if (!isInsideFence) {
+    if (openFenceMarker === null) {
       noteLines.push({ index, line });
     }
   }
@@ -1226,16 +1244,17 @@ function extractPropertyNames(interfaceBody: string): string[] {
 function findTryItLineIndexesWithoutCodeButton(content: string): number[] {
   const lineIndexes: number[] = [];
   let section: null | TryItSection = null;
-  let isInsideFence = false;
+  let openFenceMarker: null | string = null;
   for (const [index, line] of content.split('\n').entries()) {
-    if (CODE_FENCE_REG_EXP.test(line)) {
-      if (!isInsideFence && section && CODE_BUTTON_FENCE_REG_EXP.test(line)) {
+    const fenceLine = readFenceLine(openFenceMarker, line);
+    if (fenceLine.isFenceLine) {
+      if (openFenceMarker === null && section && CODE_BUTTON_FENCE_REG_EXP.test(line)) {
         section.hasCodeButton = true;
       }
-      isInsideFence = !isInsideFence;
+      openFenceMarker = fenceLine.openFenceMarker;
       continue;
     }
-    const hashes = isInsideFence ? undefined : HEADING_LEVEL_REG_EXP.exec(line)?.groups?.['hashes'];
+    const hashes = openFenceMarker === null ? HEADING_LEVEL_REG_EXP.exec(line)?.groups?.['hashes'] : undefined;
     if (hashes === undefined) {
       continue;
     }
@@ -1372,6 +1391,26 @@ function parseMembers(keyword: string, body: string): InterfaceMembers {
       return buildMembers(extractMethodNames(body), extractPropertyNames(body));
     }
   }
+}
+
+// Reads one line of a fenced-block scan the way CommonMark does. Outside a block, a run of three or more
+// backticks or tildes opens one, except a backtick run whose info string holds a backtick. Inside a block,
+// only a run of the SAME character, at least as long as the opening one and followed by nothing but
+// whitespace, closes it; anything else is content, so a three-backtick example nested in a four-backtick
+// block stays inside it.
+function readFenceLine(openFenceMarker: null | string, line: string): FenceLine {
+  const parts = CODE_FENCE_PARTS_REG_EXP.exec(line)?.groups;
+  const marker = parts?.['marker'];
+  const rest = parts?.['rest'] ?? '';
+  if (marker === undefined) {
+    return { isFenceLine: false, openFenceMarker };
+  }
+  if (openFenceMarker === null) {
+    const isInlineCode = marker.startsWith('`') && rest.includes('`');
+    return isInlineCode ? { isFenceLine: false, openFenceMarker } : { isFenceLine: true, openFenceMarker: marker };
+  }
+  const isClosingFence = marker.startsWith(openFenceMarker.charAt(0)) && marker.length >= openFenceMarker.length && rest.trim() === '';
+  return isClosingFence ? { isFenceLine: true, openFenceMarker: null } : { isFenceLine: false, openFenceMarker };
 }
 
 // Reads the note's `obsidian-dev-toolkit > demo-vault-validation > allow-wikilinks` declaration: the stated

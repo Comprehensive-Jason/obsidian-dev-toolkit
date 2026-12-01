@@ -531,6 +531,29 @@ describe('DemoVaultCoverageChecker authoring checks', () => {
     expect(checker.findNotesWithWikilinks()).toEqual(['Linked.md']);
   });
 
+  it('keeps a fence nested in a longer or other-character fence inside it, as CommonMark does', () => {
+    writeFixtureFile(
+      root,
+      'demo-vault/Nested.md',
+      '# Nested\n\nA block inside a block:\n\n````markdown\n```yaml\nlink: "[[Note]]"\n```\n[[Inner]]\n````\n'
+    );
+    writeFixtureFile(root, 'demo-vault/Tilde.md', '# Tilde\n\nMixed markers:\n\n~~~~md\n```\n[[Note]]\n~~~\n[[Still inside]]\n~~~~~\n');
+    writeFixtureFile(root, 'demo-vault/Closed.md', '# Closed\n\nA closing fence with text after it is content:\n\n```md\n``` not a close\n[[Note]]\n```\n\nSee [[Outside]].\n');
+    writeFixtureFile(root, 'demo-vault/Inline.md', '# Inline\n\n``` `not a fence` ```\n\nSee [[Outside]].\n');
+    const checker = new DemoVaultCoverageChecker({ rootFolder: root });
+    expect(checker.findNotesWithWikilinks()).toEqual(['Closed.md', 'Inline.md']);
+  });
+
+  it('does not take a code button nested inside a longer fence as the Try it button', () => {
+    writeFixtureFile(
+      root,
+      'demo-vault/Shown.md',
+      '# Shown\n\nShows how a button is written.\n\n## Try it\n\n````markdown\nA shorter fence does not close this block:\n```\n```code-button\nrun();\n```\n````\n'
+    );
+    const checker = new DemoVaultCoverageChecker({ rootFolder: root });
+    expect(checker.findTryItSectionsWithoutCodeButton()).toEqual(['Shown.md: line 5']);
+  });
+
   it('allows a wikilink on the line after a disable-next-line directive, and inside a disabled region', () => {
     writeFixtureFile(
       root,
