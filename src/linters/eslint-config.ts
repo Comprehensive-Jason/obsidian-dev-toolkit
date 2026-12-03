@@ -34,6 +34,7 @@ import { ObsidianPluginRepoPaths } from '../obsidian-plugin-repo-paths.ts';
 import { jsonPlugin } from './eslint-rules/manifest-helpers.ts';
 import { obsidianDevToolkitPlugin } from './eslint-rules/obsidian-dev-toolkit-plugin.ts';
 import { warnOnEslintMajorMismatch } from './obsidianmd-eslint-nesting.ts';
+import { moveRestrictedImportsToCoreRule } from './obsidianmd-restricted-imports.ts';
 import { stripOwnedRuleCustomMessageEntries } from './obsidianmd-rule-custom-message.ts';
 import {
   getRuntimeCompatibilityConfig,
@@ -353,7 +354,7 @@ function getObsidianLintConfigs(context: EslintConfigContext): Linter.Config[] {
   const scopedObsidianRecommendedConfigs = obsidianRecommendedConfigs.map((config) => {
     return config.language === undefined
       ? {
-        ...stripOwnedRuleCustomMessageEntries({ config, ownedRuleNames }),
+        ...moveRestrictedImportsToCoreRule(stripOwnedRuleCustomMessageEntries({ config, ownedRuleNames })),
         files: context.sourceFiles
       }
       : config;

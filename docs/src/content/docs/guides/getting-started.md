@@ -55,7 +55,7 @@ Then wire it into `package.json`:
 }
 ```
 
-`npm run build` now bundles the plugin into `dist/build`. `wrapCliTask` comes from `@mnaoumov/typescript-dev-toolkit`, which the toolkit depends on and installs with it.
+`npm run build` now bundles the plugin into `dist/build`. `wrapCliTask` comes from `@mnaoumov/typescript-dev-toolkit`, a required peer dependency of the toolkit that `npm` installs with it.
 
 ## Copying the bundled templates
 
