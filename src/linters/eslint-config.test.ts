@@ -42,4 +42,16 @@ describe('defineEslintConfigs', () => {
     const config: unknown = await eslint.calculateConfigForFile(filePath);
     expect(config).toHaveProperty(['rules', 'unicorn/no-optional-chaining-on-undeclared-variable', 0], severity);
   }, CONFIG_TIMEOUT_IN_MILLISECONDS);
+
+  it('reports an axios import and allows a moment type import, through the core rule', async () => {
+    const eslint = new ESLint({
+      overrideConfig: defineEslintConfigs(),
+      overrideConfigFile: true,
+      ruleFilter: ({ ruleId }): boolean => ruleId.endsWith('no-restricted-imports')
+    });
+    const [result] = await eslint.lintText('import type { Moment } from \'moment\';\nimport axios from \'axios\';\n', { filePath: 'src/linters/plugin-names.ts' });
+    expect(result?.messages.map(({ line, ruleId, severity }) => ({ line, ruleId, severity }))).toEqual([
+      { line: 2, ruleId: 'no-restricted-imports', severity: 2 }
+    ]);
+  }, CONFIG_TIMEOUT_IN_MILLISECONDS);
 });

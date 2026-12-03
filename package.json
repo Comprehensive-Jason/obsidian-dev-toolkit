@@ -311,7 +311,6 @@
   "dependencies": {
     "@eslint/json": "^2.1.1",
     "@jridgewell/sourcemap-codec": "^1.6.0",
-    "@mnaoumov/typescript-dev-toolkit": "^11.1.1",
     "@mnaoumov/typescript-lib": "^4.1.0",
     "@mnaoumov/typescript-test-toolkit": "^1.2.0",
     "@types/eslint": "^9.6.1",
@@ -340,6 +339,7 @@
     "@commitlint/cli": "^21.3.0",
     "@jest/globals": "^30.5.2",
     "@mnaoumov/obsidian-lib": "^13.1.0",
+    "@mnaoumov/typescript-dev-toolkit": "^13.0.0",
     "@obsidian-typings/obsidian-public-latest": "^6.64.0",
     "@parcel/config-default": "^2.16.4",
     "@parcel/core": "^2.16.4",
@@ -407,6 +407,7 @@
     "@babel/core": "^7.29.7 || ^8.0.0",
     "@jest/globals": "^30.5.2",
     "@mnaoumov/obsidian-lib": "^6.0.0 || ^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0 || ^13.0.0",
+    "@mnaoumov/typescript-dev-toolkit": "^13.0.0",
     "@parcel/config-default": "^2.16.4",
     "@parcel/core": "^2.16.4",
     "@parcel/plugin": "^2.16.4",
