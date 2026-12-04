@@ -43,8 +43,8 @@ vi.mock('obsidian-integration-testing', () => ({
   evalInObsidian: mockEvalInObsidian
 }));
 
-const OBSIDIAN_CONFIG_FOLDER = 'f:/dev/ObsidianVaults/Test/.obsidian';
-const EXPECTED_VAULT_ROOT = 'f:/dev/ObsidianVaults/Test';
+const OBSIDIAN_CONFIG_FOLDER = 'f:/dev/@obsidian-vaults/Test/.obsidian';
+const EXPECTED_VAULT_ROOT = 'f:/dev/@obsidian-vaults/Test';
 
 describe('copyToObsidianPluginsFolderPlugin', () => {
   afterEach(() => {
