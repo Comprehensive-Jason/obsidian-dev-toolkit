@@ -99,7 +99,7 @@ The shared config also enables `command-name-as-code`: a command name is one cod
 - a code span over one half only: `` `Plugin`: Command `` or `` Plugin: `Command` ``;
 - the plain `Plugin: Command`, and a core command such as `Toggle bold` written plainly in the middle of a sentence.
 
-The rule knows Obsidian's own command names, core plugins' included, and your plugin's own: `<manifest name>: <name>` for every `name` or `commandName` string property in a source file under `src/` whose path holds `command`. Where it cannot tell where a plugin's command ends, it reports without a fix. A plugin name it reads from the same list as `plugin-name-as-code`, which in turn leaves a plugin name followed by `: Command` to this rule, so the two fixes together give one span.
+The rule knows Obsidian's own command names, core plugins' included, and your plugin's own: `<manifest name>: <name>` for every `name` or `commandName` string property in a source file under `src/` whose path holds `command`. A core command with no plugin prefix, such as `Toggle bold`, is read as a command only on a line that says `command`, `palette` or `hotkey`, or a verb that runs one (`run`, `press`, `execute`, `invoke`, `trigger`), since elsewhere a name such as `New tab` is usually the menu item. Where it cannot tell where a plugin's command ends, it reports without a fix. A plugin name it reads from the same list as `plugin-name-as-code`, which in turn leaves a plugin name followed by `: Command` to this rule, so the two fixes together give one span.
 
 Name more commands, or take a name out, in your `scripts/markdownlint-cli2-config.ts`:
 

@@ -71,6 +71,9 @@ describe('command-name-as-code', () => {
     ['an italic core command', 'Run the *Toggle bold* command.\n', 'Run the `Toggle bold` command.\n'],
     ['a quoted core command', 'Run the "Toggle bold" command.\n', 'Run the `Toggle bold` command.\n'],
     ['a plain core command mid-sentence', 'Then run the Toggle bold command, then save.\n', 'Then run the `Toggle bold` command, then save.\n'],
+    ['a bold core command after a verb that runs it', 'Run **Toggle bold** now.\n', 'Run `Toggle bold` now.\n'],
+    ['a plain core command after a verb that runs it', 'In the editor, press Toggle bold to start.\n', 'In the editor, press `Toggle bold` to start.\n'],
+    ['a core command on a line naming the palette', 'Open the palette and pick **Toggle bold**.\n', 'Open the palette and pick `Toggle bold`.\n'],
     ['a plain core plugin command', 'Run Daily notes: Open today\'s daily note now.\n', 'Run `Daily notes: Open today\'s daily note` now.\n'],
     ['a half-coded core plugin command', 'Run `Daily notes`: Open today\'s daily note now.\n', 'Run `Daily notes: Open today\'s daily note` now.\n'],
     ['a name in a list item and a table cell', '- Run the **Toggle bold** command\n\n| a |\n| - |\n| The "Toggle italic" command |\n', '- Run the `Toggle bold` command\n\n| a |\n| - |\n| The `Toggle italic` command |\n']
@@ -113,6 +116,7 @@ describe('command-name-as-code', () => {
     ['a UI label sharing a core command name, on a line that never says the word', 'Click **Zoom in** or the **New tab** menu item.\n'],
     ['an identifier after a plugin name', 'See `More Events`: `LabelledLinksApi` and More Events: LabelledLinksApi.\n'],
     ['a core command opening a list item', '- Toggle bold is a command.\n'],
+    ['a UI label after a verb that only contains a run word', 'The rerun pressure: click **New tab**.\n'],
     ['a plugin name before lower-case prose', 'Requires Dataview: it must be installed.\n'],
     ['a core plugin name before an unknown command', 'Sync: Your vault is safe. Search: Find it.\n'],
     ['a bold plugin name alone', 'Use **Dataview** here.\n'],

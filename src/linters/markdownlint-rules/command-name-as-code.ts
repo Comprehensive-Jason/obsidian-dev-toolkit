@@ -19,7 +19,9 @@
  * span; a plugin-prefixed command it does not know is reported without a fix, naming the shape to write. A core
  * plugin's name such as `Search` or `Sync` is an ordinary word too, so behind one only a known command is reported.
  *
- * Shape 4 reads a known name with no prefix only when the text before it on the line ends in a lower-case letter, a
+ * A known name with no prefix (shapes 1 and 4) is read as a command only on a line that says `command`, `palette` or
+ * `hotkey`, or a verb that runs a command (`run`, `press`, `execute`, `invoke`, `trigger`): elsewhere `**New tab**` is
+ * the menu item, a UI label. Shape 4 reads it only when the text before it on the line ends in a lower-case letter, a
  * digit or a comma and a space, because a sentence or a list item opening with `Open settings` is ordinary prose.
  *
  * `plugin-name-as-code` leaves alone a plugin name followed by `: ` and a capital or a backtick, which is this rule's
@@ -157,10 +159,11 @@ const CAPITAL_REGEXP = /^\p{Lu}/u;
 const SENTENCE_CASE_REGEXP = /^\p{Lu}[^\s\p{Lu}`]*(?:[\s`]|$)/u;
 
 /**
- * The word that makes a core command name with no prefix a command rather than a UI label of the same name, such as the
- * `New tab` menu item or the `Zoom in` button.
+ * The words that make a core command name with no prefix a command rather than a UI label of the same name, such as the
+ * `New tab` menu item or the `Zoom in` button: `command`, `palette` or `hotkey`, or a verb that runs a command (`run`,
+ * `press`, `execute`, `invoke`, `trigger`). `Click` is left out on purpose, since a UI label is what one clicks.
  */
-const COMMAND_WORD_REGEXP = /\bcommand/i;
+const COMMAND_WORD_REGEXP = /\b(?:command|palette|hotkey)|\b(?:run|runs|running|ran|press|presses|pressed|pressing|execute|executes|executed|executing|invoke|invokes|invoked|invoking|trigger|triggers|triggered|triggering)\b/i;
 
 /**
  * The end of the first word of a text: the first character that ends a word, or the end of the text.
@@ -247,7 +250,8 @@ interface LineContext {
   readonly line: string;
 
   /**
-   * Whether the line says `command`, without which a core command name with no prefix is read as a UI label.
+   * Whether the line says `command` or a word of running one (`COMMAND_WORD_REGEXP`), without which a core command name
+   * with no prefix is read as a UI label.
    */
   readonly mentionsCommand: boolean;
 
