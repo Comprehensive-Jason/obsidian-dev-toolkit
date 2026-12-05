@@ -587,6 +587,22 @@ function getObsidianOverrideConfigs(context: EslintConfigContext): Linter.Config
     },
     {
       /*
+       * A whole-vault walk a plugin starts while it loads (from `onload`, `onloadAsync` or an `onLayoutReady`
+       * callback) runs before the metadata cache has finished indexing, so it reads an incomplete cache and slows
+       * startup; it starts from `MetadataCacheReadyComponent` or after `await ensureMetadataCacheReady(app)` instead.
+       * Tests are exempt: they set up their own vault.
+       */
+      files: context.sourceFiles,
+      ignores: context.testFiles,
+      plugins: {
+        'obsidian-dev-toolkit': obsidianDevToolkitPlugin
+      },
+      rules: {
+        'obsidian-dev-toolkit/no-vault-walk-before-metadata-cache-ready': 'error'
+      }
+    },
+    {
+      /*
        * Every Obsidian workaround marker has a canary integration test that proves the workaround is still needed, and
        * every canary names a marked workaround. Tests are NOT exempt: the canaries live in them.
        */
