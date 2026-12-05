@@ -9,6 +9,7 @@ import {
 } from 'vitest';
 
 import {
+  CONSTRUCTOR_CAST_MESSAGE_ID,
   MESSAGE_ID,
   noLocalObsidianInternals
 } from './no-local-obsidian-internals.ts';
@@ -51,6 +52,154 @@ typedRuleTester.run('no-local-obsidian-internals (type-aware)', toRuleTesterModu
     {
       code: 'const MY_EVENT = \'a\'; declare module \'obsidian\' { interface Workspace { trigger(name: typeof MY_EVENT): void; } }',
       name: 'an event overload whose name is the type of a string constant'
+    }
+  ]
+});
+
+const CAST_ERROR = { data: { name: 'LinkValue' }, messageId: CONSTRUCTOR_CAST_MESSAGE_ID };
+
+ruleTester.run('no-local-obsidian-internals (constructor casts)', toRuleTesterModule(noLocalObsidianInternals), {
+  invalid: [
+    {
+      code: 'import { LinkValue } from \'obsidian\'; castTo<new (app: App, value: string) => LinkValue>(LinkValue);',
+      errors: [CAST_ERROR],
+      name: 'castTo with an inline constructor type'
+    },
+    {
+      code: 'import { LinkValue as Value } from \'obsidian\'; castTo<new () => Value>(Value);',
+      errors: [CAST_ERROR],
+      name: 'an aliased import, named by its exported name'
+    },
+    {
+      code: 'import { \'LinkValue\' as Value } from \'obsidian\'; castTo<new () => Value>(Value);',
+      errors: [CAST_ERROR],
+      name: 'an import whose exported name is a string literal'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; helpers.castTo<{ new (): LinkValue }>(LinkValue);',
+      errors: [CAST_ERROR],
+      name: 'castTo called as a member, with a construct signature in a type literal'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; type Ctor = new () => LinkValue; type Alias = Ctor; castTo<Alias>(LinkValue);',
+      errors: [CAST_ERROR],
+      name: 'a local alias of a local alias of a constructor type'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; interface Ctor { new (): LinkValue; } LinkValue as unknown as Ctor;',
+      errors: [CAST_ERROR],
+      name: 'a double cast to a local interface with a construct signature'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; LinkValue as any as (new () => LinkValue) & { extra: 1 };',
+      errors: [CAST_ERROR],
+      name: 'a double cast through any to an intersection holding a constructor type'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; LinkValue as new () => LinkValue;',
+      errors: [CAST_ERROR],
+      name: 'a single cast'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; <new () => LinkValue><unknown>LinkValue;',
+      errors: [CAST_ERROR],
+      name: 'an angle-bracket double cast'
+    },
+    {
+      code: 'import * as obsidian from \'obsidian\'; castTo<new () => obsidian.LinkValue>(obsidian.LinkValue);',
+      errors: [CAST_ERROR],
+      name: 'a member of a namespace import'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; castTo<new () => LinkValue>(LinkValue as unknown);',
+      errors: [CAST_ERROR],
+      name: 'castTo of an argument already cast to unknown'
+    }
+  ],
+  valid: [
+    {
+      code: 'import { LinkValue } from \'obsidian\'; castTo<LinkValueConstructor>(LinkValue);',
+      name: 'a constructor type that is not declared in the file'
+    },
+    {
+      code: 'import type { LinkValueConstructor } from \'obsidian-typings\'; import { LinkValue } from \'obsidian\'; castTo<LinkValueConstructor>(LinkValue);',
+      name: 'a constructor type imported from obsidian-typings'
+    },
+    {
+      code: 'import { LinkValue } from \'some-library\'; castTo<new () => LinkValue>(LinkValue);',
+      name: 'a class imported from another module'
+    },
+    {
+      code: 'import type { LinkValue } from \'obsidian\'; castTo<new () => LinkValue>(LinkValue);',
+      name: 'a type-only import declaration'
+    },
+    {
+      code: 'import { type LinkValue } from \'obsidian\'; castTo<new () => LinkValue>(LinkValue);',
+      name: 'a type-only import specifier'
+    },
+    {
+      code: 'import LinkValue from \'obsidian\'; castTo<new () => LinkValue>(LinkValue);',
+      name: 'a default import'
+    },
+    {
+      code: 'class LinkValue {} castTo<new () => LinkValue>(LinkValue);',
+      name: 'a local class'
+    },
+    {
+      code: 'castTo<new () => LinkValue>(LinkValue);',
+      name: 'an undeclared name'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; castTo<{ value: string }>(LinkValue);',
+      name: 'a type literal with no construct signature'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; interface Shape { value: string; } castTo<Shape>(LinkValue);',
+      name: 'a local interface with no construct signature'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; type Loop = Loop; castTo<Loop>(LinkValue);',
+      name: 'a recursive alias'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; castTo<Namespace.Ctor>(LinkValue);',
+      name: 'a qualified type name'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; const link = castTo<LinkValue>(value);',
+      name: 'a cast of another value'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; castTo(LinkValue);',
+      name: 'castTo with no type argument'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; castTo<new () => LinkValue>();',
+      name: 'castTo with no argument'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; castTo<new () => LinkValue>(...values);',
+      name: 'castTo of a spread argument'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; convert<new () => LinkValue>(LinkValue);',
+      name: 'another generic function'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; helpers[\'castTo\']<new () => LinkValue>(LinkValue);',
+      name: 'castTo read by a computed key'
+    },
+    {
+      code: 'import * as obsidian from \'obsidian\'; castTo<new () => unknown>(obsidian[\'LinkValue\']);',
+      name: 'a namespace member read by a computed key'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; castTo<new () => unknown>(LinkValue.prototype);',
+      name: 'a member of a named import'
+    },
+    {
+      code: 'import { LinkValue } from \'obsidian\'; LinkValue as unknown;',
+      name: 'a cast to unknown alone'
     }
   ]
 });
