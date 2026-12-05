@@ -30,6 +30,7 @@ describe('obsidianDevToolkitPlugin', () => {
       'no-over-cap-wait-in-eval-in-obsidian',
       'no-split-sentence-locale-keys',
       'no-untrusted-input-events',
+      'no-vault-walk-before-metadata-cache-ready',
       'plugin-name-as-code',
       'plugin-name-as-code-in-ui',
       'prefer-active-window',

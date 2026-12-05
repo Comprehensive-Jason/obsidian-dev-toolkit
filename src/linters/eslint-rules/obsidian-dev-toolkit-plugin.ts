@@ -18,6 +18,7 @@ import { noMonkeyAroundImport } from './no-monkey-around-import.ts';
 import { noOverCapWaitInEvalInObsidian } from './no-over-cap-wait-in-eval-in-obsidian.ts';
 import { noSplitSentenceLocaleKeys } from './no-split-sentence-locale-keys.ts';
 import { noUntrustedInputEvents } from './no-untrusted-input-events.ts';
+import { noVaultWalkBeforeMetadataCacheReady } from './no-vault-walk-before-metadata-cache-ready.ts';
 import { pluginNameAsCodeInUi } from './plugin-name-as-code-in-ui.ts';
 import { pluginNameAsCode } from './plugin-name-as-code.ts';
 import { preferActiveWindow } from './prefer-active-window.ts';
@@ -50,6 +51,7 @@ export const obsidianDevToolkitPlugin: ESLint.Plugin = {
     'no-over-cap-wait-in-eval-in-obsidian': noOverCapWaitInEvalInObsidian,
     'no-split-sentence-locale-keys': noSplitSentenceLocaleKeys,
     'no-untrusted-input-events': noUntrustedInputEvents,
+    'no-vault-walk-before-metadata-cache-ready': noVaultWalkBeforeMetadataCacheReady,
     'plugin-name-as-code': pluginNameAsCode,
     'plugin-name-as-code-in-ui': pluginNameAsCodeInUi,
     'prefer-active-window': preferActiveWindow,
