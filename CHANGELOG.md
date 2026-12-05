@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## 14.0.0
+
+This release has 1 breaking change, 4 new features, 2 fixes and 1 documentation change. 6 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### Breaking changes
+
+- **deps:** take `@mnaoumov/typescript-dev-toolkit` 13 as a peer dependency
+
+### New
+
+- **linters:** report a whole-vault walk started before the metadata cache is ready
+- **demo-films:** add demo films with the encode-demo-films command
+- **performance-vault:** add a cjkShare option with planted CJK terms
+- **docs-site:** highlight plugin code block languages as a mapped language
+
+### Fixed
+
+- **linters:** report core commands after run and press in command-name-as-code
+- **demo-vault:** close a code fence only on a matching fence of at least its length
+
+### Documentation
+
+- **readme:** move the issue-filing block into the Support section
+
 ## 13.2.0
 
 This release has 4 new features and 2 documentation changes. 1 maintenance commit (tests, build, CI, refactoring, dependencies) is not listed.
