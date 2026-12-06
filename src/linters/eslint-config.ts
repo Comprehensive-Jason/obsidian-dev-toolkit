@@ -422,9 +422,9 @@ function getObsidianOverrideConfigs(context: EslintConfigContext): Linter.Config
     {
       /*
        * Obsidian's internal API is typed in `obsidian-typings`, so a `declare module 'obsidian'` augmentation in
-       * shipped source may carry only the plugin's own custom-event overloads, and an Obsidian class is never cast to a
-       * constructor type written on the spot. Tests are exempt: a mock shape or a
-       * harness global never ships.
+       * shipped source may carry only the plugin's own custom-event overloads, no local interface, intersection or cast
+       * writes members onto an Obsidian type, and an Obsidian class is never cast to a constructor type written on the
+       * spot. Tests are exempt: a mock shape or a harness global never ships.
        */
       files: context.sourceFiles,
       ignores: context.testFiles,
