@@ -120,6 +120,12 @@ export const config = {
 
 It also takes `plugin-name-as-code`'s `additionalPluginNames` and `excludedPluginNames`.
 
+## Hotkeys in Markdown
+
+The shared config also enables `hotkey-as-code`: a hotkey is one code span over the whole chord, `Ctrl + Shift + I`, never one span per key joined by a plain `+`. It reports, and `npm run lint:md:fix` rewrites to that one span, two or more code spans joined by `+` whose first key is a modifier (`Ctrl`, `Cmd`, `Shift`, `Alt`, `Option`, `Mod`, `Meta`, `Win` and their long forms) and whose other keys are key names (a modifier, one character, a function key, a capitalized name such as `Enter`, or a short upper-case name such as `ESC`). A `/` between spans is one key's alternative, so `` `Ctrl`/`Cmd` + `P` `` becomes `Ctrl/Cmd + P`. The text between the spans is kept as written.
+
+It leaves alone a key joined to a mouse action, `` `Alt` + click ``, and code names joined by `+` in prose, `` `loadPlugin` + `manifests` ``, whose first span is no modifier.
+
 ## Where to go next
 
 - [Commands](/obsidian-dev-toolkit/guides/cli-commands/): the plugin builder, the development build with hot reload, and the plugin release.
