@@ -68,6 +68,32 @@ describe('assertMobileLoadableBundle', () => {
     }).not.toThrow();
   });
 
+  it('accepts a top level that listens on window, which a webview\'s window does as an EventTarget', () => {
+    expect(() => {
+      loadBundle(
+        '"use strict"; var seen = [];'
+          + ' window.addEventListener("error", function (event) { seen.push(event.type); });'
+          + ' addEventListener("unhandledrejection", function () {});'
+          + ' window.dispatchEvent(new Event("error"));'
+          + ' if (seen.join() !== "error") { throw new Error("listener not called"); }'
+          + ' if (!(window instanceof Window) || !(window instanceof EventTarget)) { throw new Error("not a Window"); }'
+          + ' window.removeEventListener("error", function () {});'
+      );
+    }).not.toThrow();
+  });
+
+  it('takes the browser branch of a top level that tells a browser from Node, as `eruda` does', () => {
+    expect(() => {
+      loadBundle(
+        '"use strict"; var isBrowser = typeof window == "object" && typeof document == "object" && document.nodeType === 9;'
+          + ' if (!isBrowser) { process.on("uncaughtException", function () {}); }'
+          + ' if (!(document instanceof Document) || activeDocument !== document || activeWindow !== window) { throw new Error("not a webview"); }'
+          + ' if (typeof navigator !== "object" || typeof localStorage !== "object" || typeof location !== "object") { throw new Error("not objects"); }'
+          + ' var body = document.body; var stored = localStorage.getItem("key"); module.exports = { body, stored };'
+      );
+    }).not.toThrow();
+  });
+
   it('gives a stand-in every member, constructs it, and keeps it from looking like a thenable', () => {
     expect(() => {
       loadBundle(

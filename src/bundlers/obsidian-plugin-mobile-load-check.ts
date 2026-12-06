@@ -488,41 +488,28 @@ const DOM_INTERFACES: readonly DomInterfaceDefinition[] = [
  */
 const STUBBED_GLOBAL_NAMES: readonly string[] = [
   // The DOM.
-  'activeDocument',
-  'activeWindow',
   'cancelAnimationFrame',
-  'CSS',
   'CSSStyleSheet',
-  'customElements',
-  'document',
   'DOMParser',
   'FileReader',
   'getComputedStyle',
   'getSelection',
-  'history',
   'Image',
-  'indexedDB',
   'IntersectionObserver',
-  'localStorage',
-  'location',
   'matchMedia',
   'MutationObserver',
-  'navigator',
   'NodeFilter',
   'Range',
   'requestAnimationFrame',
   'requestIdleCallback',
   'ResizeObserver',
-  'screen',
   'Selection',
-  'sessionStorage',
   'WebSocket',
   'Worker',
   'XMLHttpRequest',
   // Obsidian's own globals.
   'ajax',
   'ajaxPromise',
-  'app',
   'createDiv',
   'createEl',
   'createFragment',
@@ -530,13 +517,39 @@ const STUBBED_GLOBAL_NAMES: readonly string[] = [
   'createSvg',
   'fish',
   'fishAll',
-  'i18next',
   'isBoolean',
   'moment',
   'nextFrame',
   'ready',
   'sleep'
 ];
+
+/**
+ * Globals a webview, or Obsidian itself, provides as plain objects rather than functions. Each is a permissive stand-in
+ * whose `typeof` is `'object'`, as it is on a phone: a library that tells a browser from Node by
+ * `typeof navigator === 'object'` must take its browser branch. `document` (and Obsidian's `activeDocument`, the same
+ * object in the main window) is one too, a `Document` whose `nodeType` is `9`, and `activeWindow` is the global itself.
+ */
+const OBJECT_STUBBED_GLOBAL_NAMES: readonly string[] = [
+  // The DOM.
+  'CSS',
+  'customElements',
+  'history',
+  'indexedDB',
+  'localStorage',
+  'location',
+  'navigator',
+  'screen',
+  'sessionStorage',
+  // Obsidian's own globals.
+  'app',
+  'i18next'
+];
+
+/**
+ * The `EventTarget` methods a webview's `window` has, which the sandbox global takes from a real `EventTarget`.
+ */
+const WINDOW_EVENT_TARGET_METHODS = ['addEventListener', 'dispatchEvent', 'removeEventListener'] as const;
 
 const REPORTED_STACK_FRAME_COUNT = 4;
 
@@ -700,9 +713,16 @@ function createMobileContext(resources: MobileContextResources): object {
       name,
       TRACKED_GLOBALS[name]?.(nodeGlobals[name], resources) ?? nodeGlobals[name]
     ]),
-    ...STUBBED_GLOBAL_NAMES.map((name): [string, unknown] => [name, createMobileStub()])
+    ...STUBBED_GLOBAL_NAMES.map((name): [string, unknown] => [name, createMobileStub()]),
+    ...OBJECT_STUBBED_GLOBAL_NAMES.map((name): [string, unknown] => [name, createMobileStub({})])
   ]);
   defineDomInterfaces(sandbox);
+
+  // A browser test such as `typeof document === 'object' && document.nodeType === 9` must pass, as in a webview.
+  const documentTarget = Object.create((sandbox['Document'] as DomInterfaceConstructor).prototype) as object;
+  Object.defineProperty(documentTarget, 'nodeType', { enumerable: true, value: NODE_TYPE_CONSTANTS['DOCUMENT_NODE'] });
+  sandbox['document'] = createMobileStub(documentTarget);
+  sandbox['activeDocument'] = sandbox['document'];
 
   sandbox['exports'] = {};
   sandbox['module'] = { exports: {} };
@@ -713,11 +733,16 @@ function createMobileContext(resources: MobileContextResources): object {
   sandbox['require'] = requireLikeMobile;
 
   // The four aliases every browser global goes by all point back at the sandbox.
-  for (const alias of ['global', 'globalThis', 'self', 'window']) {
+  for (const alias of ['activeWindow', 'global', 'globalThis', 'self', 'window']) {
     sandbox[alias] = sandbox;
   }
 
-  return createContext(sandbox);
+  defineWindowEventTarget(sandbox);
+
+  const context = createContext(sandbox);
+  // The global the bundle sees is the context's own object, not the sandbox, so its prototype is set from inside.
+  runInContext('Object.setPrototypeOf(globalThis, Window.prototype);', context);
+  return context;
 }
 
 /**
@@ -726,10 +751,13 @@ function createMobileContext(resources: MobileContextResources): object {
  * Every property access, call and construction yields another stand-in, so a bundle may reach as deep
  * into it as it likes at load time without the check inventing a failure the app would not produce.
  *
+ * @param stubTarget - The stand-in's target. The default is a function, so the stand-in can be called and constructed;
+ *   pass an object for a global a webview provides as a plain object, so its `typeof` is `'object'`. Its prototype is
+ *   the stand-in's, and its own properties read back as they are.
  * @returns The stand-in.
  */
-function createMobileStub(): unknown {
-  return new Proxy(createMobileStubTarget(), {
+function createMobileStub(stubTarget: object = createMobileStubTarget()): unknown {
+  return new Proxy(stubTarget, {
     apply: (): unknown => createMobileStub(),
     construct: (): object => createMobileStub() as object,
     // `then` must stay `undefined`: a stand-in that answers it looks like a thenable, so awaiting one
@@ -786,6 +814,23 @@ function defineDomInterfaces(sandbox: Record<string, unknown>): void {
     const descriptor: PropertyDescriptor = { enumerable: true, value };
     Object.defineProperty(nodeInterface, constantName, descriptor);
     Object.defineProperty(nodeInterface.prototype, constantName, descriptor);
+  }
+}
+
+/**
+ * Makes the sandbox global a `Window`, which extends `EventTarget`, as a webview's is.
+ *
+ * A library such as `eruda` calls `window.addEventListener('error', ...)` at load. Node's `EventTarget` methods check
+ * their receiver's internal brand, so the global cannot simply inherit them: they are bound to a real `EventTarget`
+ * instead. {@link createMobileContext} then sets the global's prototype to the modeled `Window.prototype`, so
+ * `window instanceof Window` and `window instanceof EventTarget` hold too.
+ *
+ * @param sandbox - The sandbox.
+ */
+function defineWindowEventTarget(sandbox: Record<string, unknown>): void {
+  const eventTarget = new EventTarget();
+  for (const method of WINDOW_EVENT_TARGET_METHODS) {
+    sandbox[method] = eventTarget[method].bind(eventTarget);
   }
 }
 
