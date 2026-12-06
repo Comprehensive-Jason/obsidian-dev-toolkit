@@ -108,7 +108,7 @@ export const hotkeyAsCodeRule: Rule = {
     const inlineRangesByLine = getMarkdownInlineRanges(params.parsers.micromark.tokens);
 
     for (const [lineNumber, inlineRanges] of inlineRangesByLine) {
-      const line = params.lines[lineNumber - 1] ?? '';
+      const line = String(params.lines[lineNumber - 1]);
       for (const run of getSpanRuns(line, inlineRanges.codeSpans)) {
         if (!isChord(line, run)) {
           continue;
@@ -142,7 +142,7 @@ export const hotkeyAsCodeRule: Rule = {
  * @returns The content.
  */
 function getCodeSpanContent(codeSpan: string): string {
-  const fenceLength = /^`+/.exec(codeSpan)?.[0].length ?? 0;
+  const fenceLength = codeSpan.length - codeSpan.replace(/^`+/, '').length;
   const inner = codeSpan.slice(fenceLength, codeSpan.length - fenceLength);
   return /^ (?=.*\S)(?<content>.*) $/.exec(inner)?.groups?.['content'] ?? inner;
 }
