@@ -14,6 +14,10 @@ import {
   commandNameAsCodeRule
 } from './markdownlint-rules/command-name-as-code.ts';
 import {
+  HOTKEY_AS_CODE_RULE_NAME,
+  hotkeyAsCodeRule
+} from './markdownlint-rules/hotkey-as-code.ts';
+import {
   PLUGIN_NAME_AS_CODE_RULE_NAME,
   pluginNameAsCodeRule
 } from './markdownlint-rules/plugin-name-as-code.ts';
@@ -35,12 +39,14 @@ export const obsidianMarkdownlintCli2Config: MarkdownlintCli2ConfigSchema = {
     // `{ excludedPluginNames: [...] }`. `npm run lint:md:fix` fixes what it reports. `command-name-as-code` takes the
     // same two options, plus `additionalCommandNames` / `excludedCommandNames`.
     [COMMAND_NAME_AS_CODE_RULE_NAME]: true,
+    [HOTKEY_AS_CODE_RULE_NAME]: true,
     [PLUGIN_NAME_AS_CODE_RULE_NAME]: true,
     [TOOL_NAME_AS_CODE_RULE_NAME]: true
   },
   customRules: [
     ...(obsidianDevUtilsConfig.customRules ?? []),
     commandNameAsCodeRule,
+    hotkeyAsCodeRule,
     pluginNameAsCodeRule,
     toolNameAsCodeRule
   ]
