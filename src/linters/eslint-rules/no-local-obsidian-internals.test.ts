@@ -9,6 +9,7 @@ import {
 } from 'vitest';
 
 import {
+  ADDED_MEMBER_MESSAGE_ID,
   CONSTRUCTOR_CAST_MESSAGE_ID,
   MESSAGE_ID,
   noLocalObsidianInternals
@@ -52,6 +53,102 @@ typedRuleTester.run('no-local-obsidian-internals (type-aware)', toRuleTesterModu
     {
       code: 'const MY_EVENT = \'a\'; declare module \'obsidian\' { interface Workspace { trigger(name: typeof MY_EVENT): void; } }',
       name: 'an event overload whose name is the type of a string constant'
+    }
+  ]
+});
+
+interface ExpectedAddedMemberError {
+  readonly data: Record<string, string>;
+  readonly messageId: string;
+}
+
+/**
+ * Builds the expected report of a member added to an Obsidian type.
+ *
+ * @param name - The member name.
+ * @param base - The Obsidian type.
+ * @returns The expected error.
+ */
+function added(name: string, base: string): ExpectedAddedMemberError {
+  return { data: { base, name }, messageId: ADDED_MEMBER_MESSAGE_ID };
+}
+
+typedRuleTester.run('no-local-obsidian-internals (type-aware added members)', toRuleTesterModule(noLocalObsidianInternals), {
+  invalid: [
+    {
+      code: 'import type { Notice } from \'obsidian\'; interface NoticePrototype extends Notice { setAutoHide(value: boolean): void; hide(): void; }',
+      errors: [added('setAutoHide', 'Notice'), added('hide', 'Notice')],
+      name: 'a local interface extending an Obsidian class, reporting a member the class already has too'
+    },
+    {
+      code: 'import type { App } from \'obsidian\'; type AppWithPlugins = App & { plugins: unknown; vault: unknown };',
+      errors: [added('plugins', 'App'), added('vault', 'App')],
+      name: 'an intersection, reporting a member the Obsidian type already has too'
+    },
+    {
+      code: 'import type { Notice } from \'obsidian\'; declare const notice: Notice; (notice as unknown as { setAutoHide(value: boolean): void; hide(): void }).setAutoHide(true);',
+      errors: [added('setAutoHide', 'Notice')],
+      name: 'a double cast of an Obsidian value to a type literal'
+    },
+    {
+      code: 'import type { App } from \'obsidian\'; declare function castTo<T>(value: unknown): T; declare const app: App; castTo<{ plugins: unknown }>(app);',
+      errors: [added('plugins', 'App')],
+      name: 'castTo of an Obsidian value with a type literal'
+    },
+    {
+      code: 'import type { App } from \'obsidian\'; interface AppInternals { plugins: unknown; } type Alias = AppInternals; declare const app: App; app as unknown as Alias;',
+      errors: [added('plugins', 'App')],
+      name: 'a cast to a local alias of a local interface'
+    },
+    {
+      code: 'import type { WorkspaceLeaf } from \'obsidian\'; declare const leaf: null | WorkspaceLeaf; leaf as unknown as { internal: unknown } & { other: unknown };',
+      errors: [added('internal', 'WorkspaceLeaf'), added('other', 'WorkspaceLeaf')],
+      name: 'a cast of a nullable Obsidian value to an intersection of type literals'
+    },
+    {
+      code: 'import type { App } from \'obsidian\'; declare const app: App; app as unknown as App & { plugins: unknown };',
+      errors: [added('plugins', 'App')],
+      name: 'a cast to an intersection with the Obsidian type, reported once'
+    },
+    {
+      code: 'import type { Workspace } from \'obsidian\'; type MyEventName = \'a\'; interface W extends Workspace { on(name: MyEventName, callback: () => void): void; internal: unknown; }',
+      errors: [added('internal', 'Workspace')],
+      name: 'an internal member beside a custom-event overload named through an alias'
+    },
+    {
+      code: 'import type { App, Notice } from \'obsidian\'; interface Own extends Notice { setAutoHide(): void; } declare const app: App; app as unknown as Own;',
+      errors: [added('setAutoHide', 'Notice')],
+      name: 'a cast to a local interface that extends a type, reported once where the interface is declared'
+    }
+  ],
+  valid: [
+    {
+      code: 'import type { Notice } from \'obsidian\'; declare const notice: Notice; notice as unknown as { hide(): void };',
+      name: 'a cast to members the Obsidian type already has'
+    },
+    {
+      code: 'declare const value: { a: 1 }; value as unknown as { b: 1 };',
+      name: 'a cast of a value whose type Obsidian does not declare'
+    },
+    {
+      code: 'import type { Plugin } from \'obsidian\'; declare const plugin: Plugin; plugin as unknown as { api: unknown };',
+      name: 'a cast of a Plugin, which is how a third-party plugin is typed'
+    },
+    {
+      code: 'declare const text: string; text as unknown as { internal: unknown };',
+      name: 'a cast of a primitive value, whose type has no symbol'
+    },
+    {
+      code: 'import type { App } from \'obsidian\'; declare const app: App; app as unknown as Undeclared;',
+      name: 'a cast to an undeclared type name'
+    },
+    {
+      code: 'import type { App } from \'obsidian\'; declare const app: App; app as unknown as Set<string>;',
+      name: 'a cast to a type with type arguments'
+    },
+    {
+      code: 'import type { App } from \'obsidian\'; declare const app: App; app as unknown as string;',
+      name: 'a cast to a type that is not an object type'
     }
   ]
 });
@@ -349,6 +446,99 @@ ruleTester.run('no-local-obsidian-internals', toRuleTesterModule(noLocalObsidian
     {
       code: 'interface MetadataCache { updateRelatedLinks(names: string[]): void; }',
       name: 'a local interface outside any augmentation'
+    }
+  ]
+});
+
+ruleTester.run('no-local-obsidian-internals (added members, without type information)', toRuleTesterModule(noLocalObsidianInternals), {
+  invalid: [
+    {
+      code: 'import type { Notice } from \'obsidian\'; interface NoticePrototype extends Notice { setAutoHide(value: boolean): void; hide(): void; }',
+      errors: [added('setAutoHide', 'Notice'), added('hide', 'Notice')],
+      name: 'a local interface extending an Obsidian class, every member reported'
+    },
+    {
+      code: 'import { Notice as ObsidianNotice } from \'obsidian\'; interface Local extends ObsidianNotice { internal: unknown; }',
+      errors: [added('internal', 'Notice')],
+      name: 'an aliased import, named by its exported name'
+    },
+    {
+      code: 'import { \'Notice\' as ObsidianNotice } from \'obsidian\'; interface Local extends ObsidianNotice { internal: unknown; }',
+      errors: [added('internal', 'Notice')],
+      name: 'an import whose exported name is a string literal'
+    },
+    {
+      code: 'import * as obsidian from \'obsidian\'; interface Local extends obsidian.Workspace { internal: unknown; }',
+      errors: [added('internal', 'Workspace')],
+      name: 'an interface extending a member of a namespace import'
+    },
+    {
+      code: 'import type { App } from \'obsidian\'; type AppWithPlugins = App & { plugins: unknown };',
+      errors: [added('plugins', 'App')],
+      name: 'an intersection in a type alias'
+    },
+    {
+      code: 'import type * as obsidian from \'obsidian\'; declare function read(app: obsidian.App & { \'plugins\': unknown }): void;',
+      errors: [added('plugins', 'App')],
+      name: 'an intersection with a qualified name in an annotation, with a string-literal key'
+    },
+    {
+      code: 'import type { App } from \'obsidian-typings\'; declare const app: App & { [key: string]: unknown; [Symbol.iterator](): void };',
+      errors: [added('TSIndexSignature', 'App'), added('TSMethodSignature', 'App')],
+      name: 'an obsidian-typings type, with an index signature and a computed key'
+    },
+    {
+      code: 'import type { App } from \'obsidian\'; declare const value: unknown; value as App & { plugins: unknown };',
+      errors: [added('plugins', 'App')],
+      name: 'an intersection in a cast'
+    },
+    {
+      code: 'import type { Workspace } from \'obsidian\'; interface W extends Workspace { on(name: \'my-event\', callback: () => void): void; internal: unknown; }',
+      errors: [added('internal', 'Workspace')],
+      name: 'an internal member beside a custom-event overload'
+    },
+    {
+      code: 'import type { App } from \'obsidian\'; declare module \'obsidian\' { type Shape = App & { internal: unknown }; }',
+      errors: [{ data: { name: 'Shape' }, messageId: MESSAGE_ID }],
+      name: 'an intersection inside an augmentation, reported once as the augmentation'
+    }
+  ],
+  valid: [
+    {
+      code: 'import type { Plugin } from \'obsidian\'; type DataviewPlugin = Plugin & { api: unknown }; interface Templater extends Plugin { templater: unknown; }',
+      name: 'a third-party plugin typed against Plugin'
+    },
+    {
+      code: 'import type { Notice } from \'obsidian\'; interface Local extends Notice {}',
+      name: 'an interface that adds nothing'
+    },
+    {
+      code: 'import type { Workspace } from \'obsidian\'; interface W extends Workspace { on(name: \'my-event\', callback: () => void): void; }',
+      name: 'an interface adding only a custom-event overload'
+    },
+    {
+      code: 'import type { Shape } from \'./shape.ts\'; interface Local extends Shape { a: 1; } type Other = Shape & { b: 1 };',
+      name: 'a base imported from another module'
+    },
+    {
+      code: 'interface Base { a: 1; } interface Local extends Base { b: 1; } type Other = Base & { c: 1 };',
+      name: 'a local base'
+    },
+    {
+      code: 'import Default from \'obsidian\'; import * as obsidian from \'obsidian\'; interface A extends Default { a: 1; } type B = obsidian[\'App\'] & { b: 1 }; type C = obsidian.App.Inner & { c: 1 }; interface E extends obsidian.App.Inner { e: 1; } interface D extends Partial<obsidian.App> { d: 1; }',
+      name: 'a default import, a computed member, a nested qualified name and a generic wrapper'
+    },
+    {
+      code: 'import { Holder } from \'obsidian\'; interface Local extends Holder.Inner { a: 1; }',
+      name: 'a member of a named import rather than a namespace'
+    },
+    {
+      code: 'import type { App } from \'obsidian\'; type Pair = App & Map<string, string>;',
+      name: 'an intersection with no type literal'
+    },
+    {
+      code: 'import type { Notice } from \'obsidian\'; declare const notice: Notice; notice as unknown as { setAutoHide(): void };',
+      name: 'a cast to a type literal, which needs type information'
     }
   ]
 });
