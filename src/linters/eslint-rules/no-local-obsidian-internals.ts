@@ -37,12 +37,16 @@
  *   `notice as unknown as { setAutoHide(): void }`, `castTo<{ ... }>(notice)`, or a cast to a type alias or interface
  *   of the file that is a type literal.
  *
- * A base counts as an Obsidian type when it names an import from `obsidian` or `obsidian-typings`. An interface or an
- * intersection is reported for every member it writes beside that base: a member `obsidian-typings` already declares
- * is a restated, unchecked copy of the claim, as `NoticePrototype extends Notice { setAutoHide }` was once
- * `obsidian-typings` declared `setAutoHide`. A cast needs type information to see where the value's type is
- * declared, so it is checked only with it, and only for the members the value's type lacks, since a cast to members
- * the type already has narrows nothing and adds nothing. A custom-event overload is exempt here too, and so is
+ * A base counts as an Obsidian type when it names an import from `obsidian` or `obsidian-typings`. A member counts as
+ * internal unless the public `obsidian.d.ts` declares it on the base: one only `obsidian-typings` declares is a
+ * restated, unchecked copy of its claim, as `NoticePrototype extends Notice { setAutoHide }` was once
+ * `obsidian-typings` declared `setAutoHide`, while restating a public member only narrows its type
+ * (`LoadedWorkspaceLeaf<T> extends WorkspaceLeaf { view: T }`). With type information an interface or an intersection
+ * is checked only when its base is an Obsidian CLASS: an Obsidian data interface (`CachedMetadata`,
+ * `FrontmatterLinkCache`, `RequestUrlParam`) is what a repository builds its own types from, and the first fleet scan
+ * found mostly a repository's own types extending one. A cast needs type information to see where the value's type is
+ * declared, so it is checked only with it, for any Obsidian-declared type. Without type information every member is
+ * reported. A custom-event overload is exempt here too, and so is
  * `Plugin` as the base: `Plugin & { api: ... }` is how a third-party plugin's instance is typed, which describes that
  * plugin rather than Obsidian.
  *
@@ -107,6 +111,16 @@ const OBSIDIAN_TYPE_MODULE_NAMES = new Set([OBSIDIAN_MODULE_NAME, 'obsidian-typi
 Matches a declaration file of `obsidian` or `obsidian-typings`, where an Obsidian type is declared.
  */
 const OBSIDIAN_DECLARATION_FILE_REG_EXP = /[\\/]node_modules[\\/](?:obsidian|obsidian-typings|@obsidian-typings[\\/][^\\/]+)[\\/]/u;
+
+/**
+Matches the public `obsidian.d.ts` package, whose members are Obsidian's documented API.
+ */
+const PUBLIC_OBSIDIAN_DECLARATION_FILE_REG_EXP = /[\\/]node_modules[\\/]obsidian[\\/]/u;
+
+/**
+The prefix TypeScript gives the symbol of an anonymous type, such as `__type` and `__object`.
+ */
+const ANONYMOUS_SYMBOL_NAME_PREFIX = '__';
 
 /**
 The Obsidian type a third-party plugin's instance type is written against, which is not reported as a base.
@@ -189,7 +203,7 @@ export const noLocalObsidianInternals: Rule.RuleModule = {
         }
 
         const scope = castTo<Scope>(context.sourceCode.getScope(node));
-        const bases = interfaceNode.extends.flatMap((heritage) => readObsidianBases(scope, heritage.expression));
+        const bases = interfaceNode.extends.flatMap((heritage) => readObsidianBases(scope, typeServices, heritage.expression, heritage));
         reportAddedMembers(context, isStringLiteralType, bases, interfaceNode.body.body);
       },
       'TSIntersectionType'(node: Rule.Node): void {
@@ -199,7 +213,7 @@ export const noLocalObsidianInternals: Rule.RuleModule = {
         }
 
         const scope = castTo<Scope>(context.sourceCode.getScope(node));
-        const bases = intersectionNode.types.flatMap((member) => member.type === AST_NODE_TYPES.TSTypeReference ? readObsidianBases(scope, member.typeName) : []);
+        const bases = intersectionNode.types.flatMap((member) => member.type === AST_NODE_TYPES.TSTypeReference ? readObsidianBases(scope, typeServices, member.typeName, member) : []);
         const members = intersectionNode.types.flatMap((member) => member.type === AST_NODE_TYPES.TSTypeLiteral ? member.members : []);
         reportAddedMembers(context, isStringLiteralType, bases, members);
       },
@@ -490,6 +504,19 @@ function isObsidianAugmentation(node: TSESTree.TSModuleDeclaration): boolean {
 }
 
 /**
+ * Checks whether the public `obsidian.d.ts` declares a member on a type. A member only `obsidian-typings` declares is
+ * Obsidian's internal API, and so is one nothing declares.
+ *
+ * @param type - The Obsidian type.
+ * @param memberName - The member name.
+ * @returns `true` when the public API declares the member.
+ */
+function isPublicObsidianMember(type: Type, memberName: string): boolean {
+  const declarations = type.getProperty(memberName)?.getDeclarations() ?? [];
+  return declarations.some((declaration) => PUBLIC_OBSIDIAN_DECLARATION_FILE_REG_EXP.test(declaration.getSourceFile().fileName));
+}
+
+/**
  * Reads the members a cast's target type spells on the spot: a type literal, the type literals of an intersection, or
  * a type alias or interface of the file that is one of those, followed through aliases.
  *
@@ -578,16 +605,33 @@ function readNodeType(typeServices: TypeServices, node: TSESTree.Node): Type {
 /**
  * Reads the Obsidian base a type name or an `extends` expression names, unless it is `Plugin`.
  *
- * The base carries no type, so every member written beside it is reported: a member `obsidian-typings` already
- * declares is restated there, a second unchecked copy of the same claim, as surely as a missing one is invented.
+ * With type information the base must be an Obsidian class, a type with a value declaration: an Obsidian data
+ * interface (`CachedMetadata`, `FrontmatterLinkCache`, `RequestUrlParam`) is something a repository builds its own
+ * types from, while a class (`Notice`, `View`, `Menu`) is a runtime object whose extra members are Obsidian's.
  *
  * @param scope - The scope the name is written in.
+ * @param typeServices - The type information, or `null` when the file is linted without it.
  * @param name - The type name or the `extends` expression.
- * @returns The base, or an empty list when the name is not an Obsidian type.
+ * @param typeNode - The node whose type is the base.
+ * @returns The base, or an empty list when the name is not an Obsidian class.
  */
-function readObsidianBases(scope: Scope, name: TSESTree.EntityName | TSESTree.Expression): ObsidianBase[] {
+function readObsidianBases(
+  scope: Scope,
+  typeServices: null | TypeServices,
+  name: TSESTree.EntityName | TSESTree.Expression,
+  typeNode: TSESTree.Node
+): ObsidianBase[] {
   const baseName = readObsidianTypeName(scope, name);
-  return baseName === null || baseName === PLUGIN_TYPE_NAME ? [] : [{ name: baseName, type: null }];
+  if (baseName === null || baseName === PLUGIN_TYPE_NAME) {
+    return [];
+  }
+
+  if (!typeServices) {
+    return [{ name: baseName, type: null }];
+  }
+
+  const type = readNodeType(typeServices, typeNode);
+  return type.getSymbol()?.valueDeclaration ? [{ name: baseName, type }] : [];
 }
 
 /**
@@ -676,8 +720,9 @@ function readTypeServices(context: Rule.RuleContext): null | TypeServices {
 }
 
 /**
- * Reports each member a local shape writes beside its Obsidian bases. A member a base's type already
- * has is not reported; a custom-event overload never is.
+ * Reports each member a local shape writes beside its Obsidian bases. With type information, a member the public API
+ * declares on a base is not reported, since writing it again narrows its type and claims nothing new; a
+ * custom-event overload never is.
  *
  * @param context - The rule context.
  * @param isStringLiteralType - The check of whether a type is a string-literal type or a union of them.
@@ -701,7 +746,7 @@ function reportAddedMembers(
     }
 
     const memberName = 'key' in member && !member.computed ? readKeyName(member.key) : null;
-    if (memberName !== null && bases.some((candidate) => candidate.type?.getProperty(memberName) !== undefined)) {
+    if (memberName !== null && bases.some((candidate) => candidate.type !== null && isPublicObsidianMember(candidate.type, memberName))) {
       continue;
     }
 
@@ -714,7 +759,8 @@ function reportAddedMembers(
 }
 
 /**
- * Reports each member a cast of an Obsidian value spells on the spot that the value's type lacks.
+ * Reports each member a cast of an Obsidian value spells on the spot that the public API does not declare on the
+ * value's type. An anonymous type, such as that of the `Platform` constant, is named by the cast expression.
  *
  * @param params - The cast and its context.
  */
@@ -730,12 +776,14 @@ function reportAddedMembersCast(params: ReportAddedMembersCastParams): void {
     return;
   }
 
-  const type = typeServices.checker.getNonNullableType(readNodeType(typeServices, unwrapLooseCasts(expression)));
-  const baseName = readObsidianDeclaredTypeName(type);
-  if (baseName === null || baseName === PLUGIN_TYPE_NAME) {
+  const castExpression = unwrapLooseCasts(expression);
+  const type = typeServices.checker.getNonNullableType(readNodeType(typeServices, castExpression));
+  const typeName = readObsidianDeclaredTypeName(type);
+  if (typeName === null || typeName === PLUGIN_TYPE_NAME) {
     return;
   }
 
+  const baseName = typeName.startsWith(ANONYMOUS_SYMBOL_NAME_PREFIX) ? context.sourceCode.getText(castTo<Rule.Node>(castExpression)) : typeName;
   reportAddedMembers(context, isStringLiteralType, [{ name: baseName, type }], members);
 }
 

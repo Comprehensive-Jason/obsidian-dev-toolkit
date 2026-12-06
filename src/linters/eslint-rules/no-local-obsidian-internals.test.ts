@@ -77,13 +77,23 @@ typedRuleTester.run('no-local-obsidian-internals (type-aware added members)', to
   invalid: [
     {
       code: 'import type { Notice } from \'obsidian\'; interface NoticePrototype extends Notice { setAutoHide(value: boolean): void; hide(): void; }',
-      errors: [added('setAutoHide', 'Notice'), added('hide', 'Notice')],
-      name: 'a local interface extending an Obsidian class, reporting a member the class already has too'
+      errors: [added('setAutoHide', 'Notice')],
+      name: 'a local interface extending an Obsidian class, leaving a public member alone'
     },
     {
       code: 'import type { App } from \'obsidian\'; type AppWithPlugins = App & { plugins: unknown; vault: unknown };',
-      errors: [added('plugins', 'App'), added('vault', 'App')],
-      name: 'an intersection, reporting a member the Obsidian type already has too'
+      errors: [added('plugins', 'App')],
+      name: 'an intersection, leaving a public member alone'
+    },
+    {
+      code: 'import type { Notice } from \'obsidian\'; declare module \'obsidian\' { interface Notice { setAutoHide(): void; } } interface NoticePrototype extends Notice { setAutoHide(): void; }',
+      errors: [{ data: { name: 'setAutoHide' }, messageId: MESSAGE_ID }, added('setAutoHide', 'Notice')],
+      name: 'a member declared outside the public obsidian.d.ts, as obsidian-typings does, is still internal'
+    },
+    {
+      code: 'import { Platform } from \'obsidian\'; Platform as unknown as { build: unknown };',
+      errors: [added('build', 'Platform')],
+      name: 'a cast of a value whose Obsidian type is anonymous, named by the expression'
     },
     {
       code: 'import type { Notice } from \'obsidian\'; declare const notice: Notice; (notice as unknown as { setAutoHide(value: boolean): void; hide(): void }).setAutoHide(true);',
@@ -133,6 +143,14 @@ typedRuleTester.run('no-local-obsidian-internals (type-aware added members)', to
     {
       code: 'import type { Plugin } from \'obsidian\'; declare const plugin: Plugin; plugin as unknown as { api: unknown };',
       name: 'a cast of a Plugin, which is how a third-party plugin is typed'
+    },
+    {
+      code: 'import type { CachedMetadata, FrontmatterLinkCache } from \'obsidian\'; interface CachedMetadataEx extends CachedMetadata { features: string[]; } type WithOffsets = FrontmatterLinkCache & { startOffset: number };',
+      name: 'an own type built from an Obsidian data interface'
+    },
+    {
+      code: 'import type { View, WorkspaceLeaf } from \'obsidian\'; interface LoadedWorkspaceLeaf<TView extends View> extends WorkspaceLeaf { readonly view: TView; }',
+      name: 'a public member restated to narrow its type'
     },
     {
       code: 'declare const text: string; text as unknown as { internal: unknown };',
