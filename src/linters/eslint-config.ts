@@ -200,6 +200,13 @@ function getIntegrationTestConfigs(context: EslintConfigContext): Linter.Config[
         'obsidian-dev-toolkit': obsidianDevToolkitPlugin
       },
       rules: {
+        /*
+         * A bare `app.vault.setConfig` in a test can be undone by the `vault.reloadConfig` its own save queues, which on
+         * a slow device reads a value saved earlier; `lib.useVaultConfig` / `lib.withVaultConfig` from
+         * `obsidian-integration-testing` 18.4.0 hold the reload off. Screenshot capture suites are covered too: a
+         * capture taken after the reload reverted its theme or layout setting is a wrong picture, not a cosmetic one.
+         */
+        'obsidian-dev-toolkit/no-bare-vault-set-config': 'error',
         'obsidian-dev-toolkit/no-untrusted-input-events': 'error',
         /*
          * An integration test reaches Obsidian through `evalInObsidian` / `pollInObsidian` closures, which run in the

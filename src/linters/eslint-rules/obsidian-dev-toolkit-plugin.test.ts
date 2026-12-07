@@ -23,6 +23,7 @@ describe('obsidianDevToolkitPlugin', () => {
       'manifest-id',
       'manifest-name',
       'no-bare-code-element',
+      'no-bare-vault-set-config',
       'no-create-element',
       'no-dynamic-node-builtin-import',
       'no-local-obsidian-internals',
