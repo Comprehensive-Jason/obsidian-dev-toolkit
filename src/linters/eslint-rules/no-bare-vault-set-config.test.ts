@@ -56,6 +56,10 @@ ruleTester.run('no-bare-vault-set-config', toRuleTesterModule(noBareVaultSetConf
     {
       code: 'app.vault.getConfig(\'theme\');\napp.vault[method](\'theme\', \'obsidian\');\napp[key].setConfig(\'theme\', \'obsidian\');\nsetConfig(\'theme\', \'obsidian\');\ngetVault().setConfig(\'theme\', \'obsidian\');',
       name: 'another vault method, a dynamic member, a dynamic receiver, a plain call or a call result'
+    },
+    {
+      code: 'class Probe {\n  #vault = app.vault;\n  run(): void {\n    this.#vault.setConfig(\'theme\', \'obsidian\');\n  }\n}',
+      name: 'a private field receiver, whose name is not read'
     }
   ]
 });
