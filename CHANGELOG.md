@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 14.2.0
+
+This release has 2 new features and 1 fix.
+
+### New
+
+- **workflows:** cut a plugin release on CI with the release workflow's bump input
+- **linters:** check a plugin README against the four-audience skeleton
+
+### Fixed
+
+- **workflows:** run the release integration command through a shell
+
 ## 14.1.0
 
 This release has 4 new features, 1 fix and 2 documentation changes. 3 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
