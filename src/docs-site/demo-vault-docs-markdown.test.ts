@@ -183,6 +183,12 @@ describe('convertMarkdownLines', () => {
     );
   });
 
+  it('should resolve a link whose text is a code span, and keep a link written inside a code span as text', () => {
+    expect(convertBody('See [`{{topic}}`](<./Topics/Central topic.md>) and `[a](Topics/Central topic.md)`.')).toBe(
+      'See [`{{topic}}`](../topics/central-topic/) and `[a](Topics/Central topic.md)`.'
+    );
+  });
+
   it('should skip a longer backtick run when looking for the closing one', () => {
     expect(convertBody('`a ``` b` [[Central topic]]')).toBe('`a ``` b` [Central topic](../topics/central-topic/)');
   });
