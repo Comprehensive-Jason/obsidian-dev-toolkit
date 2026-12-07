@@ -588,6 +588,21 @@ function getObsidianOverrideConfigs(context: EslintConfigContext): Linter.Config
     },
     {
       /*
+       * Code that acts on every window goes through `forEachWindow` from `@mnaoumov/obsidian-lib`, never a hand-rolled
+       * `workspace.on('window-open')` subscription, which misses the main window and the pop-outs already open and
+       * needs its own `window-close` bookkeeping. Tests are exempt: they trigger the event on a fake workspace.
+       */
+      files: context.sourceFiles,
+      ignores: context.testFiles,
+      plugins: {
+        'obsidian-dev-toolkit': obsidianDevToolkitPlugin
+      },
+      rules: {
+        'obsidian-dev-toolkit/prefer-for-each-window': 'error'
+      }
+    },
+    {
+      /*
        * A whole-vault walk a plugin starts while it loads (from `onload`, `onloadAsync` or an `onLayoutReady`
        * callback) runs before the metadata cache has finished indexing, so it reads an incomplete cache and slows
        * startup; it starts from `MetadataCacheReadyComponent` or after `await ensureMetadataCacheReady(app)` instead.
