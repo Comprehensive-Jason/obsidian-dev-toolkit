@@ -8,7 +8,7 @@ The toolkit ships three reusable `GitHub` workflows, so a plugin repository carr
 | Workflow | What it does | Trigger it from |
 | --- | --- | --- |
 | `obsidian-plugin-ci.yml` | Installs the dependencies and runs the gate; optionally publishes a coverage badge. | `push` and `pull_request` |
-| `obsidian-plugin-release.yml` | Checks the tag, builds the plugin, archives the demo vault, publishes the `GitHub` release and attests its assets. | `push` of a tag |
+| `obsidian-plugin-release.yml` | Checks the tag, builds the plugin, archives the demo vault, publishes the `GitHub` release and attests its assets. In bump mode it first gates the default branch and cuts the release itself. | `push` of a tag, or `workflow_dispatch` |
 | `obsidian-plugin-attest-release-assets.yml` | Attests the assets of a release made elsewhere, such as by `npm run version`. | `release: published` |
 
 Each call pins the workflow to a release tag of the toolkit, which is the version number with no `v`. The workflows ship from 3.0.0 on. Pin the same version as the toolkit in your `package.json`, so the commands the workflows run (`generate-coverage-badge`, `archive-demo-vault`) are the ones installed. [Dependabot's `github-actions` ecosystem](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot) updates the pin along with your other actions.
@@ -123,6 +123,63 @@ The `release` job then receives the assets and the notes, with no checkout and n
 | `draft` | `false` | Create the release as a draft. |
 
 The toolkit's own `npm run version` (see [Commands](/obsidian-dev-toolkit/guides/cli-commands/#version-management)) bumps the version, tags and creates the release from your machine. A plugin that releases that way does not need this workflow, only the attestation one below.
+
+## Release on CI
+
+With the `bump` input set, the same workflow cuts the release itself, with the tests first, so no release leaves a developer's machine. Call it from a workflow you start by hand (available from 14.2.0):
+
+```yaml
+# .github/workflows/release.yml
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: major, minor, patch, a pre-release type or an exact version
+        required: true
+        type: string
+      dry-run:
+        description: Run the gate and the release script's dry run, and push nothing
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    uses: mnaoumov/obsidian-dev-toolkit/.github/workflows/obsidian-plugin-release.yml@14.2.0
+    with:
+      bump: ${{ inputs.bump }}
+      dry-run: ${{ inputs.dry-run }}
+      integration-command: npm run test:integration:desktop
+```
+
+Start it from the repository's Actions tab, or with `gh workflow run release.yml -f bump=patch`. The `concurrency` group keeps two releases from running at once. The run goes through these jobs:
+
+1. **`gate`** (read-only) checks out the head of the default branch, records its commit, installs and runs `gate-command`. When `integration-command` is set, it installs `xvfb` and the libraries Electron loads, and runs the command under `xvfb-run`, so a desktop integration suite has a display. It refuses a `bump` that is not `major`, `minor`, `patch`, `premajor`, `preminor`, `prepatch`, `prerelease` or an `x.y.z[-suffix]` version, and refuses `tag` and `draft` beside `bump`.
+2. **`prepare`** (read-only) checks out the same commit and runs the plugin's release script, `release` when `package.json` has one and `version` otherwise, with `<bump> --no-release --no-checks --no-changelog-editing`. That writes the version files and the changelog from the commit messages, commits and tags, and pushes nothing. `--no-checks` only skips the gate `gate` already ran on that commit: the build and the community directory checks still run. The commit and its tag leave the job as a `git bundle` artifact.
+3. **`push-tag`** holds the write token and runs no plugin code. It refuses the bundle unless the release commit's only parent is the gated commit, the commit changes nothing but `manifest.json`, `manifest-beta.json`, `package.json`, `package-lock.json`, `versions.json` and `CHANGELOG.md`, and the default branch still points at the gated commit. Then it pushes the tag alone.
+4. **`build`** and **`release`** release that tag exactly as in tag mode.
+5. **`publish-branch`** holds the write token and runs no plugin code. Once the release is public, it checks that the default branch has not moved, and fast-forwards it to the release commit. So the branch never names a release that does not exist, the same order `npm run version` keeps.
+
+With `dry-run` on, `prepare` runs the release script with `--dry-run` as well and the run stops there: nothing is committed, tagged, pushed or published, and the run's summary says what the release would have been.
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `bump` | empty | `major`, `minor`, `patch`, `premajor`, `preminor`, `prepatch`, `prerelease` or an exact version. Empty releases a pushed tag, as above. |
+| `dry-run` | `false` | Stop after the release script's dry run. |
+| `gate-command` | empty | The command that checks the plugin, as in CI. When it is empty, it is `<package manager> run gate`. |
+| `integration-command` | empty | A command run after the gate under a virtual display, such as `npm run test:integration:desktop`. Nothing runs when it is empty. |
+
+The tag and the branch are pushed with `GITHUB_TOKEN`, so a branch protection rule or ruleset that refuses that token's pushes to the default branch fails `publish-branch`. The release is public by then, so fast-forward the branch to the tag by hand. A push made with `GITHUB_TOKEN` starts no other workflow, so a tag-push release workflow beside this one does not release the tag again. The issues the release carries are not closed by the workflow, because that would put an `issues: write` token beside the plugin's installed dependencies.
 
 ## Attest release assets
 

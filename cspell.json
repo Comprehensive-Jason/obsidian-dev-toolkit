@@ -126,6 +126,8 @@
     "ldefault",
     "lezer",
     "libexec",
+    "libgbm",
+    "libnss",
     "libx",
     "LICENCE",
     "linecap",
