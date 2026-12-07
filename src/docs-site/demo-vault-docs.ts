@@ -214,7 +214,7 @@ export async function generateDemoVaultDocs(params: GenerateDemoVaultDocsParams)
         const target = toLinkTarget(targetPath, routes, params.basePath, attachmentPaths);
         return target.kind === 'note'
           ? { kind: 'note', route: toRelativeUrl(route.route, target.route) }
-          : { kind: 'attachment', url: toRelativeUrl(route.route, target.url) };
+          : { embedUrl: target.embedUrl, kind: 'attachment', url: toRelativeUrl(route.route, target.url) };
       }
     });
 
@@ -373,5 +373,6 @@ function toLinkTarget(
 
   attachmentPaths.add(targetPath);
   const base = basePath.replace(/\/$/, '');
-  return { kind: 'attachment', url: `${base}/${DEMO_VAULT_FILES_DIRECTORY}/${targetPath.split('/').map((segment) => encodeURIComponent(segment)).join('/')}` };
+  const url = `${base}/${DEMO_VAULT_FILES_DIRECTORY}/${targetPath.split('/').map((segment) => encodeURIComponent(segment)).join('/')}`;
+  return { embedUrl: url, kind: 'attachment', url };
 }

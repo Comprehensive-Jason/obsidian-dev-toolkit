@@ -27,10 +27,10 @@ import {
 
 const TARGETS = new Map<string, DemoVaultLinkTarget>([
   ['Central topic', { kind: 'note', route: '../topics/central-topic/' }],
-  ['clip.mp4', { kind: 'attachment', url: '../vault-files/clip.mp4' }],
-  ['image.png', { kind: 'attachment', url: '../vault-files/image.png' }],
-  ['LICENSE', { kind: 'attachment', url: '../vault-files/LICENSE' }],
-  ['scan.pdf', { kind: 'attachment', url: '../vault-files/scan.pdf' }],
+  ['clip.mp4', { embedUrl: '/site/vault-files/clip.mp4', kind: 'attachment', url: '../vault-files/clip.mp4' }],
+  ['image.png', { embedUrl: '/site/vault-files/image.png', kind: 'attachment', url: '../vault-files/image.png' }],
+  ['LICENSE', { embedUrl: '/site/vault-files/LICENSE', kind: 'attachment', url: '../vault-files/LICENSE' }],
+  ['scan.pdf', { embedUrl: '/site/vault-files/scan.pdf', kind: 'attachment', url: '../vault-files/scan.pdf' }],
   ['Topics/Central topic.md', { kind: 'note', route: '../topics/central-topic/' }],
   ['Topics/Central topic', { kind: 'note', route: '../topics/central-topic/' }]
 ]);
@@ -167,13 +167,13 @@ describe('convertMarkdownLines', () => {
 
   it('should embed images, with alt text but never a width', () => {
     expect(convertBody('![[image.png]] ![[image.png|300]] ![[image.png|300x200]] ![[image.png|A chart]] ![Alt](image.png "Hover")')).toBe(
-      '![](../vault-files/image.png) ![](../vault-files/image.png) ![](../vault-files/image.png) ![A chart](../vault-files/image.png) ![Alt](../vault-files/image.png "Hover")'
+      '![](/site/vault-files/image.png) ![](/site/vault-files/image.png) ![](/site/vault-files/image.png) ![A chart](/site/vault-files/image.png) ![Alt](/site/vault-files/image.png "Hover")'
     );
   });
 
   it('should embed a video, and link any other embedded or linked attachment', () => {
     expect(convertBody('![[clip.mp4]] ![[scan.pdf]] [Scan](scan.pdf) [](scan.pdf) ![[LICENSE]]')).toBe(
-      '<video controls src="../vault-files/clip.mp4"></video> [scan.pdf](../vault-files/scan.pdf) [Scan](../vault-files/scan.pdf) [scan.pdf](../vault-files/scan.pdf) [LICENSE](../vault-files/LICENSE)'
+      '<video controls src="/site/vault-files/clip.mp4"></video> [scan.pdf](../vault-files/scan.pdf) [Scan](../vault-files/scan.pdf) [scan.pdf](../vault-files/scan.pdf) [LICENSE](../vault-files/LICENSE)'
     );
   });
 
