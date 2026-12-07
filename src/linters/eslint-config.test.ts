@@ -43,6 +43,22 @@ describe('defineEslintConfigs', () => {
     expect(config).toHaveProperty(['rules', 'unicorn/no-optional-chaining-on-undeclared-variable', 0], severity);
   }, CONFIG_TIMEOUT_IN_MILLISECONDS);
 
+  it.each(['src/foo.obsidian.integration.test.ts', 'src/foo-capture.integration.test.ts'])(
+    'turns no-bare-vault-set-config on for %s',
+    async (filePath) => {
+      const eslint = new ESLint({ overrideConfig: defineEslintConfigs(), overrideConfigFile: true });
+      const config: unknown = await eslint.calculateConfigForFile(filePath);
+      expect(config).toHaveProperty(['rules', 'obsidian-dev-toolkit/no-bare-vault-set-config', 0], 2);
+    },
+    CONFIG_TIMEOUT_IN_MILLISECONDS
+  );
+
+  it.each(['src/foo.test.ts', 'src/main.ts'])('leaves no-bare-vault-set-config off for %s', async (filePath) => {
+    const eslint = new ESLint({ overrideConfig: defineEslintConfigs(), overrideConfigFile: true });
+    const config: unknown = await eslint.calculateConfigForFile(filePath);
+    expect(config).not.toHaveProperty(['rules', 'obsidian-dev-toolkit/no-bare-vault-set-config']);
+  }, CONFIG_TIMEOUT_IN_MILLISECONDS);
+
   it('reports an axios import and allows a moment type import, through the core rule', async () => {
     const eslint = new ESLint({
       overrideConfig: defineEslintConfigs(),
