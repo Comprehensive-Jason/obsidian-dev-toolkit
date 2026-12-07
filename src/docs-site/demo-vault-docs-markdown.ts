@@ -48,6 +48,12 @@ export interface ConvertDemoVaultNoteOptions {
  */
 export interface DemoVaultAttachmentTarget {
   /**
+   * The site-absolute URL an image or video embed uses. Astro reads a relative image path in Markdown as a module
+   * to import and fails on a file in `public/`, so an embed cannot use the relative {@link url}.
+   */
+  readonly embedUrl: string;
+
+  /**
    * The kind of target.
    */
   readonly kind: 'attachment';
@@ -693,7 +699,7 @@ function renderLink(params: RenderLinkParams): null | string {
     return `[${shownText}](${target.route}${anchor}${title})`;
   }
 
-  const embed = isEmbed ? renderAttachmentEmbed({ ...params, pathPart, shownText, url: target.url }) : null;
+  const embed = isEmbed ? renderAttachmentEmbed({ ...params, pathPart, shownText, url: target.embedUrl }) : null;
   return embed ?? `[${shownText === '' ? getLastSegment(pathPart) : shownText}](${target.url}${title})`;
 }
 

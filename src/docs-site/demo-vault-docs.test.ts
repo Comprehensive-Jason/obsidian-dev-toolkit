@@ -83,7 +83,7 @@ describe('generateDemoVaultDocs', () => {
     const feature = readOutput('guides/feature.md');
     expect(feature).toContain('sidebar:\n  order: 1');
     expect(feature).toContain('[open the demo vault](../demo-vault/)');
-    expect(feature).toContain('[Central topic](../../vault/topics/central-topic/) ![](../../vault-files/chart.png) Hidden Typo');
+    expect(feature).toContain('[Central topic](../../vault/topics/central-topic/) ![](/obsidian-sample/vault-files/chart.png) Hidden Typo');
     expect(readOutput('guides/demo-vault.md')).toBe('---\ntitle: Sample demo vault\nsidebar:\n  order: 9999\n---\n\nHow to open it.\n');
     expect(readOutput('vault/topics/central-topic.md')).toContain('[start](../../../) and [the scan](../../../vault-files/Files/scan%201.pdf)');
     expect(existsSync(join(folder, 'content', 'vault', 'topics', 'hidden.md'))).toBe(false);
