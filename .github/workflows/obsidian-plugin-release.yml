@@ -1,21 +1,28 @@
 name: Obsidian Plugin Release
 
-# A reusable workflow that releases an Obsidian plugin from a pushed tag: it checks the tag is the version in
-# `manifest.json` (or in `manifest-beta.json` for a pre-release tag) and is built on the default branch, builds the
-# plugin, archives `demo-vault/` when there is one, attests the build provenance of every file in `dist/build`
-# (`main.js`, `manifest.json`, `styles.css` and the demo vault archive), and publishes a GitHub release carrying them,
-# with the tag's `CHANGELOG.md` section as its notes.
+# A reusable workflow that releases an Obsidian plugin. It has two modes.
 #
-# Bump the version first (`npm version`, or the toolkit's `npm run version`, which releases by itself and needs only
-# `obsidian-plugin-attest-release-assets.yml`), then push the tag. A tag with a `-` in it makes a pre-release. A release
-# that is already published is never changed: its assets are what users downloaded and what the attestations name, so
-# release a new version instead. Only a draft's assets are replaced.
+# Tag mode (`bump` empty, the default) releases a pushed tag: it checks the tag is the version in `manifest.json` (or in
+# `manifest-beta.json` for a pre-release tag) and is built on the default branch, builds the plugin, archives
+# `demo-vault/` when there is one, attests the build provenance of every file in `dist/build` (`main.js`,
+# `manifest.json`, `styles.css` and the demo vault archive), and publishes a GitHub release carrying them, with the tag's
+# `CHANGELOG.md` section as its notes. Bump the version first (`npm version`, or the toolkit's `npm run version`, which
+# releases by itself and needs only `obsidian-plugin-attest-release-assets.yml`), then push the tag.
 #
-# Push the tag alone, and the branch only after this workflow has published the release: Obsidian reads the version
-# from `manifest.json` on the default branch, so a branch pushed first names a release that does not exist yet. A
-# tag-triggered run cannot move the branch itself, so that last push stays with the caller.
+# Bump mode (`bump` set to `major`, `minor`, `patch`, a pre-release type or an exact version) cuts the release on CI, with
+# the tests first: it runs the plugin's gate (and `integration-command` under a virtual display) on the head of the
+# default branch, runs the plugin's release script on that same commit with `--no-release` to make the release commit
+# and its tag, pushes the tag alone, releases it as tag mode does, and only then fast-forwards the default branch to the
+# release commit. With `dry-run` on it stops after the release script's dry run, and nothing is pushed.
 #
-# The caller owns the trigger and the permissions, and pins the workflow to a release tag of the toolkit:
+# A tag with a `-` in it makes a pre-release. A release that is already published is never changed: its assets are what
+# users downloaded and what the attestations name, so release a new version instead. Only a draft's assets are replaced.
+#
+# The default branch moves only after the release is published: Obsidian reads the version from `manifest.json` on the
+# default branch, so a branch pushed first names a release that does not exist yet. A tag-triggered run cannot move the
+# branch itself, so in tag mode that last push stays with the caller; bump mode makes it in `publish-branch`.
+#
+# The caller owns the trigger and the permissions, and pins the workflow to a release tag of the toolkit. Tag mode:
 #
 #   on:
 #     push:
@@ -28,20 +35,58 @@ name: Obsidian Plugin Release
 #     release:
 #       uses: mnaoumov/obsidian-dev-toolkit/.github/workflows/obsidian-plugin-release.yml@3.0.0
 #
+# Bump mode, started from the Actions tab or with `gh workflow run release.yml -f bump=patch`:
+#
+#   on:
+#     workflow_dispatch:
+#       inputs:
+#         bump:
+#           description: major, minor, patch, a pre-release type or an exact version
+#           required: true
+#           type: string
+#         dry-run:
+#           description: Run the gate and the release script's dry run, and push nothing
+#           type: boolean
+#           default: false
+#   concurrency:
+#     group: release
+#     cancel-in-progress: false
+#   permissions:
+#     contents: write
+#     id-token: write
+#     attestations: write
+#   jobs:
+#     release:
+#       uses: mnaoumov/obsidian-dev-toolkit/.github/workflows/obsidian-plugin-release.yml@14.2.0
+#       with:
+#         bump: ${{ inputs.bump }}
+#         dry-run: ${{ inputs.dry-run }}
+#
+# Bump mode pushes the tag and the default branch with `GITHUB_TOKEN`, so a branch protection rule or ruleset that
+# refuses that token's pushes to the default branch fails `publish-branch`. The release is public by then, so
+# fast-forward the branch to the tag by hand. A push made with `GITHUB_TOKEN` starts no other workflow, so a tag-push
+# release workflow beside this one does not release the tag a second time.
+#
 # Every input is documented at https://mnaoumov.dev/obsidian-dev-toolkit/guides/ci-and-release/.
 #
-# Two jobs. `build` runs everything that executes plugin code (the install, the build, the demo vault archive) with
-# `contents: read` alone and a checkout that keeps no credentials, and hands the assets and the notes over as an
-# artifact. `release` runs no checkout and no plugin code: it attests the files it received and publishes them, and it is
-# the one job that holds the caller's write token and signing identity. It declares no permissions of its own on
-# purpose: a called job that requests more than the caller grants fails the whole run before it starts, so declaring
-# `id-token: write` would break a caller that turns `attest` off and grants `contents: write` alone.
+# Plugin code runs only in jobs with `contents: read` alone and a checkout that keeps no credentials: `gate` (the gate
+# and the integration tests), `prepare` (the release script, whose commit and tag leave as a `git bundle` artifact) and
+# `build` (the install, the build, the demo vault archive, whose assets and notes leave as an artifact). The jobs that
+# hold the caller's write token run no checkout and no plugin code: `push-tag` refuses the bundle unless its commit's
+# only parent is the gated commit, it changes nothing but the version files, and the default branch has not moved, and
+# then pushes the tag; `release` attests the files it received and publishes them, and is the one job that holds the
+# signing identity; `publish-branch` fast-forwards the default branch to the release commit. Those three declare no
+# permissions of their own on purpose: a called job that requests more than the caller grants fails the whole run before
+# it starts, so declaring `id-token: write` would break a caller that turns `attest` off and grants `contents: write`
+# alone.
+#
+# `build` and `release` run when `push-tag` succeeded, or was skipped in tag mode, so a tag-push caller sees no change.
 #
 # Every action is pinned to a full commit SHA, with its version in a comment, and the runner to a fixed image
 # (`runs-on`, `ubuntu-24.04` by default), so a moved tag or a new image cannot change what is built.
 #
-# The `Resolve settings` and the setup steps are the same in `obsidian-plugin-ci.yml`; the workflows' unit test keeps
-# them so.
+# The `Resolve settings` and the setup steps are the same in `obsidian-plugin-ci.yml` and in every job here that runs
+# plugin code; the workflows' unit test keeps them so.
 
 on:
   workflow_call:
@@ -67,7 +112,23 @@ on:
         type: string
         default: ''
       tag:
-        description: The tag to release (the pushed tag when empty)
+        description: The tag to release (the pushed tag when empty); tag mode only
+        type: string
+        default: ''
+      bump:
+        description: Cut the release on CI (bump mode) with major, minor, patch, a pre-release type or an exact version; empty releases a pushed tag
+        type: string
+        default: ''
+      dry-run:
+        description: In bump mode, run the gate and the release script's dry run, and push nothing
+        type: boolean
+        default: false
+      gate-command:
+        description: The command that checks the plugin (`<package manager> run gate` when empty)
+        type: string
+        default: ''
+      integration-command:
+        description: In bump mode, a command run after the gate under a virtual display (xvfb), such as `npm run test:integration:desktop`; none when empty
         type: string
         default: ''
       demo-vault:
@@ -79,7 +140,7 @@ on:
         type: boolean
         default: true
       draft:
-        description: Create the release as a draft
+        description: Create the release as a draft; tag mode only
         type: boolean
         default: false
       runs-on:
@@ -88,19 +149,346 @@ on:
         default: ubuntu-24.04
 
 jobs:
+  gate:
+    if: inputs.bump != ''
+    runs-on: ${{ inputs.runs-on }}
+    permissions:
+      contents: read
+    outputs:
+      base-sha: ${{ steps.base.outputs.base-sha }}
+    env:
+      # The install runs the `prepare` script, which installs husky -- pointless in CI.
+      HUSKY: 0
+    steps:
+      - name: Check the release inputs
+        env:
+          BUMP: ${{ inputs.bump }}
+          DRAFT: ${{ inputs.draft }}
+          TAG_INPUT: ${{ inputs.tag }}
+        run: |
+          case "$BUMP" in
+            major | minor | patch | premajor | preminor | prepatch | prerelease) ;;
+            *)
+              if ! printf '%s\n' "$BUMP" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+                echo "::error::The bump '$BUMP' is not major, minor, patch, premajor, preminor, prepatch, prerelease or an x.y.z[-suffix] version."
+                exit 1
+              fi
+              ;;
+          esac
+          if [ -n "$TAG_INPUT" ]; then
+            echo "::error::The tag input releases an existing tag, and bump mode makes its own: set one or the other."
+            exit 1
+          fi
+          if [ "$DRAFT" = 'true' ]; then
+            echo '::error::Bump mode moves the default branch to the release once it is public, and a draft is not, so draft is refused in bump mode.'
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Record the gated commit
+        id: base
+        run: echo "base-sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve settings
+        id: settings
+        env:
+          INSTALL_COMMAND: ${{ inputs.install-command }}
+          NODE_VERSION: ${{ inputs.node-version }}
+          NODE_VERSION_FILE: ${{ inputs.node-version-file }}
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        run: |
+          case "$PACKAGE_MANAGER" in
+            npm) install='npm ci'; run='npm run'; exec='npx --no-install'; cache='npm' ;;
+            pnpm) install='pnpm install --frozen-lockfile'; run='pnpm run'; exec='pnpm exec'; cache='pnpm' ;;
+            yarn)
+              if [ -f .yarnrc.yml ]; then install='yarn install --immutable'; else install='yarn install --frozen-lockfile'; fi
+              run='yarn run'; exec='yarn run'; cache='yarn' ;;
+            bun) install='bun install --frozen-lockfile'; run='bun run'; exec='bun x'; cache='' ;;
+            *) echo "::error::Unknown package-manager '$PACKAGE_MANAGER'. Use npm, pnpm, yarn or bun."; exit 1 ;;
+          esac
+          if [ -n "$NODE_VERSION" ]; then
+            node_version="$NODE_VERSION"; node_version_file=''
+          elif [ -f "$NODE_VERSION_FILE" ]; then
+            node_version=''; node_version_file="$NODE_VERSION_FILE"
+          else
+            node_version='lts/*'; node_version_file=''
+          fi
+          {
+            echo "cache=$cache"
+            echo "exec=$exec"
+            echo "install=${INSTALL_COMMAND:-$install}"
+            echo "node-version=$node_version"
+            echo "node-version-file=$node_version_file"
+            echo "run=$run"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        if: inputs.package-manager == 'pnpm'
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Bun
+        if: inputs.package-manager == 'bun'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Enable Corepack
+        if: inputs.package-manager == 'yarn'
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ steps.settings.outputs.node-version }}
+          node-version-file: ${{ steps.settings.outputs.node-version-file }}
+          cache: ${{ steps.settings.outputs.cache }}
+
+      - name: Install dependencies
+        run: ${{ steps.settings.outputs.install }}
+
+      - name: Gate
+        env:
+          GATE_COMMAND: ${{ inputs.gate-command }}
+          RUN: ${{ steps.settings.outputs.run }}
+        # The command is the caller's own input, so it is split into words on purpose.
+        run: ${GATE_COMMAND:-$RUN gate}
+
+      - name: Install the virtual display
+        if: inputs.integration-command != ''
+        # xvfb gives Electron a display; libnss3, libgbm1 and libgtk-3-0 are the libraries Electron loads at start.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libnss3 libgbm1 libgtk-3-0
+
+      - name: Run the integration tests
+        if: inputs.integration-command != ''
+        env:
+          INTEGRATION_COMMAND: ${{ inputs.integration-command }}
+        # The command is the caller's own input, so it is split into words on purpose.
+        run: xvfb-run -a $INTEGRATION_COMMAND
+
+  prepare:
+    needs: gate
+    runs-on: ${{ inputs.runs-on }}
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.bundle.outputs.tag }}
+    env:
+      BASE_SHA: ${{ needs.gate.outputs.base-sha }}
+      # The install runs the `prepare` script, which installs husky -- pointless in CI.
+      HUSKY: 0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.gate.outputs.base-sha }}
+          # The whole history and the tags: the changelog is written from the commits since the previous release.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve settings
+        id: settings
+        env:
+          INSTALL_COMMAND: ${{ inputs.install-command }}
+          NODE_VERSION: ${{ inputs.node-version }}
+          NODE_VERSION_FILE: ${{ inputs.node-version-file }}
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        run: |
+          case "$PACKAGE_MANAGER" in
+            npm) install='npm ci'; run='npm run'; exec='npx --no-install'; cache='npm' ;;
+            pnpm) install='pnpm install --frozen-lockfile'; run='pnpm run'; exec='pnpm exec'; cache='pnpm' ;;
+            yarn)
+              if [ -f .yarnrc.yml ]; then install='yarn install --immutable'; else install='yarn install --frozen-lockfile'; fi
+              run='yarn run'; exec='yarn run'; cache='yarn' ;;
+            bun) install='bun install --frozen-lockfile'; run='bun run'; exec='bun x'; cache='' ;;
+            *) echo "::error::Unknown package-manager '$PACKAGE_MANAGER'. Use npm, pnpm, yarn or bun."; exit 1 ;;
+          esac
+          if [ -n "$NODE_VERSION" ]; then
+            node_version="$NODE_VERSION"; node_version_file=''
+          elif [ -f "$NODE_VERSION_FILE" ]; then
+            node_version=''; node_version_file="$NODE_VERSION_FILE"
+          else
+            node_version='lts/*'; node_version_file=''
+          fi
+          {
+            echo "cache=$cache"
+            echo "exec=$exec"
+            echo "install=${INSTALL_COMMAND:-$install}"
+            echo "node-version=$node_version"
+            echo "node-version-file=$node_version_file"
+            echo "run=$run"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        if: inputs.package-manager == 'pnpm'
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Bun
+        if: inputs.package-manager == 'bun'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Enable Corepack
+        if: inputs.package-manager == 'yarn'
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ steps.settings.outputs.node-version }}
+          node-version-file: ${{ steps.settings.outputs.node-version-file }}
+          cache: ${{ steps.settings.outputs.cache }}
+
+      - name: Install dependencies
+        run: ${{ steps.settings.outputs.install }}
+
+      - name: Make the release commit
+        # `--no-checks` skips the gate, which `gate` ran on this same commit; the build still runs, because the release
+        # checks read the built assets. `--no-release` stops before anything is pushed or published.
+        env:
+          BUMP: ${{ inputs.bump }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          RUN: ${{ steps.settings.outputs.run }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # The release commits onto the branch it runs on, so it runs on one named like the default branch.
+          git switch -q -C "$DEFAULT_BRANCH"
+          if node -e "process.exit(require('./package.json').scripts?.release ? 0 : 1)"; then script='release'; else script='version'; fi
+          flags=("$BUMP" --no-release --no-checks --no-changelog-editing)
+          if [ "$DRY_RUN" = 'true' ]; then flags+=(--dry-run); fi
+          # npm hands a script the arguments after `--`; the other package managers pass them on as they are.
+          if [ "$PACKAGE_MANAGER" = 'npm' ]; then $RUN "$script" -- "${flags[@]}"; else $RUN "$script" "${flags[@]}"; fi
+
+      - name: Bundle the release commit
+        id: bundle
+        if: ${{ !inputs.dry-run }}
+        # The release commit and its tag leave this job as a bundle; `push-tag` checks it before anything is pushed.
+        run: |
+          tags="$(git tag --points-at HEAD)"
+          if [ -z "$tags" ] || [ "$(printf '%s\n' "$tags" | wc -l)" -ne 1 ]; then
+            echo "::error::The release script should leave exactly one tag on the release commit, and it left: ${tags:-none}."
+            exit 1
+          fi
+          git bundle create "$RUNNER_TEMP/release.bundle" "refs/tags/$tags" "^$BASE_SHA"
+          echo "tag=$tags" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the release commit
+        if: ${{ !inputs.dry-run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-bundle
+          path: ${{ runner.temp }}/release.bundle
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Summarize the dry run
+        if: inputs.dry-run
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          {
+            echo "## Dry run of a $BUMP release"
+            echo
+            echo "The gate passed on $BASE_SHA, and the release script ran its dry run there: nothing was committed, tagged, pushed or published. The version and the changelog it would write are in the log of the Make the release commit step."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  push-tag:
+    needs: [gate, prepare]
+    if: inputs.bump != '' && !inputs.dry-run
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    # No `permissions`: this job takes the caller's grant (see the top).
+    outputs:
+      commit: ${{ steps.verify.outputs.commit }}
+      tag: ${{ steps.verify.outputs.tag }}
+    env:
+      BASE_SHA: ${{ needs.gate.outputs.base-sha }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      # No checkout and no install: nothing of the plugin's runs in a job that holds the write token.
+      - name: Download the release commit
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-bundle
+          path: release-bundle
+
+      - name: Check the release commit
+        id: verify
+        # `prepare` ran plugin code, so what it made is checked here before the write token touches it: one commit on
+        # top of the gated one, which changes the version files and nothing else, while the default branch still points
+        # at the gated commit.
+        run: |
+          case "$TAG" in
+            '' | -* | *[!0-9A-Za-z.+-]*)
+              echo "::error::'$TAG' is not a version tag."
+              exit 1
+              ;;
+          esac
+          bundle="$GITHUB_WORKSPACE/release-bundle/release.bundle"
+          folder="$RUNNER_TEMP/release-repository"
+          rm -rf "$folder"
+          git init -q "$folder"
+          cd "$folder"
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q --no-tags origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          branch_sha="$(git rev-parse "refs/remotes/origin/$DEFAULT_BRANCH")"
+          if [ "$branch_sha" != "$BASE_SHA" ]; then
+            echo "::error::$DEFAULT_BRANCH moved from the gated commit $BASE_SHA to $branch_sha while the release was prepared, so the release would leave those commits out. Nothing was pushed: release again."
+            exit 1
+          fi
+          git fetch -q --no-tags "$bundle" "refs/tags/$TAG:refs/tags/$TAG"
+          commit="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          parents="$(git rev-list --parents -n 1 "$commit")"
+          if [ "$parents" != "$commit $BASE_SHA" ]; then
+            echo "::error::The release commit $commit should have the gated commit $BASE_SHA as its only parent, and its parents are: ${parents#"$commit"}."
+            exit 1
+          fi
+          unexpected=''
+          while IFS= read -r file; do
+            case "$file" in
+              manifest.json | manifest-beta.json | package.json | package-lock.json | versions.json | CHANGELOG.md) ;;
+              *) unexpected="$unexpected $file" ;;
+            esac
+          done < <(git diff --name-only "$BASE_SHA" "$commit")
+          if [ -n "$unexpected" ]; then
+            echo "::error::The release commit changes more than the version files:$unexpected. Nothing was pushed."
+            exit 1
+          fi
+          {
+            echo "commit=$commit"
+            echo "tag=$TAG"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Push the tag
+        run: |
+          cd "$RUNNER_TEMP/release-repository"
+          git push -q origin "refs/tags/$TAG:refs/tags/$TAG"
+          echo "Pushed the tag $TAG."
+
   build:
+    needs: push-tag
+    # In tag mode `push-tag` is skipped; in bump mode the release waits for the pushed tag.
+    if: ${{ !cancelled() && (needs.push-tag.result == 'success' || (needs.push-tag.result == 'skipped' && inputs.bump == '')) }}
     runs-on: ${{ inputs.runs-on }}
     permissions:
       contents: read
     env:
       # The install runs the `prepare` script, which installs husky -- pointless in CI.
       HUSKY: 0
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ needs.push-tag.outputs.tag || inputs.tag || github.ref_name }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.push-tag.outputs.tag || inputs.tag || github.ref }}
           # The whole history and every branch: the default-branch check needs origin/<default branch>.
           fetch-depth: 0
           persist-credentials: false
@@ -260,13 +648,14 @@ jobs:
           retention-days: 1
 
   release:
-    needs: build
+    needs: [push-tag, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
     # No `permissions`: this job takes the caller's grant (see the top).
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ needs.push-tag.outputs.tag || inputs.tag || github.ref_name }}
     steps:
       # No checkout and no install: nothing of the plugin's runs in the job that holds the write token.
       - name: Download the release
@@ -300,3 +689,39 @@ jobs:
           else
             gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --title "$TAG" "${notes[@]}" --verify-tag "${flags[@]}"
           fi
+
+  publish-branch:
+    needs: [gate, push-tag, release]
+    if: ${{ !cancelled() && inputs.bump != '' && needs.release.result == 'success' }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    # No `permissions`: this job takes the caller's grant (see the top).
+    env:
+      BASE_SHA: ${{ needs.gate.outputs.base-sha }}
+      COMMIT: ${{ needs.push-tag.outputs.commit }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.push-tag.outputs.tag }}
+    steps:
+      # No checkout and no install: nothing of the plugin's runs in a job that holds the write token.
+      - name: Publish the default branch
+        # The release is public now, so the default branch may name it. A plain push only fast-forwards, and the check
+        # before it says why when the branch moved meanwhile.
+        run: |
+          folder="$RUNNER_TEMP/branch-repository"
+          rm -rf "$folder"
+          git init -q "$folder"
+          cd "$folder"
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q --no-tags origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH" "+refs/tags/$TAG:refs/tags/$TAG"
+          if [ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$COMMIT" ]; then
+            echo "::error::The tag $TAG no longer points at the release commit $COMMIT, so $DEFAULT_BRANCH was not moved."
+            exit 1
+          fi
+          branch_sha="$(git rev-parse "refs/remotes/origin/$DEFAULT_BRANCH")"
+          if [ "$branch_sha" != "$BASE_SHA" ]; then
+            echo "::error::$DEFAULT_BRANCH moved from $BASE_SHA to $branch_sha while the release ran, so it was not moved to the release commit. The release $TAG is published: merge $TAG into $DEFAULT_BRANCH by hand."
+            exit 1
+          fi
+          git push -q origin "$COMMIT:refs/heads/$DEFAULT_BRANCH"
+          echo "Moved $DEFAULT_BRANCH to the release commit $COMMIT ($TAG)."

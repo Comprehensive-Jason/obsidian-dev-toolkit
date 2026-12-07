@@ -32,6 +32,11 @@ interface PublishResult {
   readonly result: StepResult;
 }
 
+interface ReleaseStepResult {
+  readonly outputs: Record<string, string>;
+  readonly result: StepResult;
+}
+
 interface StepResult {
   readonly output: string;
   readonly status: null | number;
@@ -54,7 +59,7 @@ interface WorkflowInput {
 
 interface WorkflowJob {
   readonly 'if'?: string;
-  readonly 'needs'?: string;
+  readonly 'needs'?: string | string[];
   readonly 'permissions'?: Record<string, string>;
   readonly 'runs-on': string;
   readonly 'steps': WorkflowStep[];
@@ -77,6 +82,8 @@ const WORKFLOWS_FOLDER = resolve(import.meta.dirname, '../.github/workflows');
 const REUSABLE_WORKFLOWS = ['obsidian-plugin-ci.yml', 'obsidian-plugin-release.yml', 'obsidian-plugin-attest-release-assets.yml'];
 const BADGE_CONDITION = 'inputs.coverage-badge && github.event_name == \'push\' && github.ref == format(\'refs/heads/{0}\', github.event.repository.default_branch)';
 const SHARED_SETUP_STEPS = ['Resolve settings', 'Setup pnpm', 'Setup Bun', 'Enable Corepack', 'Setup Node.js'];
+const RELEASE_CODE_JOBS = ['gate', 'prepare', 'build'];
+const RELEASE_WRITE_JOBS = ['push-tag', 'release', 'publish-branch'];
 const BASH = findBash();
 // Every case under bash spawns processes, which a full gate slows by an order of magnitude while the other test projects
 // run beside it: measured alone at 0.1-1.5 s a case and 6-9 s a badge case, under the gate one case took 5.5 s and one
@@ -92,6 +99,14 @@ function findBash(): null | string {
   const execPath = spawnSync('git', ['--exec-path'], { encoding: 'utf-8' }).stdout.trim();
   const bash = execPath ? join(execPath, '../../../bin/bash.exe') : '';
   return bash && existsSync(bash) ? bash : null;
+}
+
+function getJobStep(workflow: Workflow, jobName: string, name: string): WorkflowStep {
+  const step = workflow.jobs[jobName]?.steps.find((candidate) => candidate.name === name);
+  if (!step) {
+    throw new Error(`No step '${name}' in the job '${jobName}'.`);
+  }
+  return step;
 }
 
 function getRun(workflow: Workflow, name: string): string {
@@ -159,10 +174,13 @@ describe('the reusable workflows', () => {
   it('should keep the settings and setup steps of CI and release identical', async () => {
     const ci = await readWorkflow('obsidian-plugin-ci.yml');
     const release = await readWorkflow('obsidian-plugin-release.yml');
-    for (const name of SHARED_SETUP_STEPS) {
-      expect(getStep(release, name), name).toEqual(getStep(ci, name));
+    for (const jobName of RELEASE_CODE_JOBS) {
+      for (const name of [...SHARED_SETUP_STEPS, 'Install dependencies']) {
+        expect(getJobStep(release, jobName, name), `${jobName}: ${name}`).toEqual(getStep(ci, name));
+      }
     }
-    for (const name of ['package-manager', 'node-version', 'node-version-file', 'install-command', 'runs-on']) {
+    expect(getJobStep(release, 'gate', 'Gate')).toEqual(getStep(ci, 'Gate'));
+    for (const name of ['package-manager', 'node-version', 'node-version-file', 'install-command', 'gate-command', 'runs-on']) {
       expect(release.on.workflow_call.inputs[name], name).toEqual(ci.on.workflow_call.inputs[name]);
     }
   });
@@ -172,6 +190,34 @@ describe('the reusable workflows', () => {
     expect(getStep(ci, 'Upload the coverage badge').if).toBe(BADGE_CONDITION);
     expect(ci.jobs['badge']?.if).toBe(BADGE_CONDITION);
     expect(ci.jobs['badge']?.needs).toBe('ci');
+  });
+
+  describe('the release modes', () => {
+    it('should run gate and prepare only in bump mode, and push nothing on a dry run', async () => {
+      const release = await readWorkflow('obsidian-plugin-release.yml');
+      expect(release.jobs['gate']?.if).toBe('inputs.bump != \'\'');
+      expect(release.jobs['prepare']?.needs).toBe('gate');
+      expect(release.jobs['prepare']?.if).toBeUndefined();
+      expect(release.jobs['push-tag']?.needs).toEqual(['gate', 'prepare']);
+      expect(release.jobs['push-tag']?.if).toBe('inputs.bump != \'\' && !inputs.dry-run');
+    });
+
+    it('should build and release a pushed tag in tag mode, and the tag push-tag pushed in bump mode', async () => {
+      const release = await readWorkflow('obsidian-plugin-release.yml');
+      expect(release.jobs['build']?.needs).toBe('push-tag');
+      expect(release.jobs['build']?.if).toBe(
+        // eslint-disable-next-line no-template-curly-in-string -- The workflow's own expression syntax.
+        '${{ !cancelled() && (needs.push-tag.result == \'success\' || (needs.push-tag.result == \'skipped\' && inputs.bump == \'\')) }}'
+      );
+      expect(release.jobs['release']?.needs).toEqual(['push-tag', 'build']);
+      // eslint-disable-next-line no-template-curly-in-string -- The workflow's own expression syntax.
+      expect(release.jobs['release']?.if).toBe('${{ !cancelled() && needs.build.result == \'success\' }}');
+      expect(release.jobs['publish-branch']?.needs).toEqual(['gate', 'push-tag', 'release']);
+      expect(release.jobs['publish-branch']?.if).toBe(
+        // eslint-disable-next-line no-template-curly-in-string -- The workflow's own expression syntax.
+        '${{ !cancelled() && inputs.bump != \'\' && needs.release.result == \'success\' }}'
+      );
+    });
   });
 
   describe('hardening', () => {
@@ -202,16 +248,22 @@ describe('the reusable workflows', () => {
     });
 
     it.each([
-      ['obsidian-plugin-ci.yml', 'ci', 'badge'],
-      ['obsidian-plugin-release.yml', 'build', 'release']
-    ])('%s should run the plugin code read-only in %s, and only %s without a checkout or an install', async (name, codeJob, writeJob) => {
+      ['obsidian-plugin-ci.yml', ['ci'], ['badge']],
+      ['obsidian-plugin-release.yml', RELEASE_CODE_JOBS, RELEASE_WRITE_JOBS]
+    ])('%s should run the plugin code read-only in %j, and only %j without a checkout or an install', async (name, codeJobs, writeJobs) => {
       const workflow = await readWorkflow(name);
-      expect(workflow.jobs[codeJob]?.permissions).toEqual({ contents: 'read' });
-      const writeSteps = workflow.jobs[writeJob]?.steps ?? [];
-      expect(writeSteps.length).toBeGreaterThan(0);
-      for (const step of writeSteps) {
-        expect(step.uses ?? '', step.name).not.toMatch(/^actions\/(?:checkout|setup-node)@/);
-        expect(step.run ?? '', step.name).not.toMatch(/\b(?:npm|npx|pnpm|yarn|bun)\b/);
+      expect(Object.keys(workflow.jobs).sort()).toEqual([...codeJobs, ...writeJobs].sort());
+      for (const codeJob of codeJobs) {
+        expect(workflow.jobs[codeJob]?.permissions, codeJob).toEqual({ contents: 'read' });
+      }
+      for (const writeJob of writeJobs) {
+        expect(workflow.jobs[writeJob]?.permissions, writeJob).toBeUndefined();
+        const writeSteps = workflow.jobs[writeJob]?.steps ?? [];
+        expect(writeSteps.length, writeJob).toBeGreaterThan(0);
+        for (const step of writeSteps) {
+          expect(step.uses ?? '', step.name).not.toMatch(/^actions\/(?:checkout|setup-node)@/);
+          expect(step.run ?? '', step.name).not.toMatch(/\b(?:npm|npx|pnpm|yarn|bun)\b/);
+        }
       }
     });
   });
@@ -290,6 +342,223 @@ describe.skipIf(BASH === null)('the workflow steps under bash', { timeout: BASH_
       const echo = { RUN: 'echo pm-run' };
       expect(runStep(run, folder, { ...echo, [variable]: '' }).output).toBe(`pm-run ${script}\n`);
       expect(runStep(run, folder, { ...echo, [variable]: 'echo own command' }).output).toBe('own command\n');
+    });
+  });
+
+  describe('Check the release inputs', () => {
+    async function runInputCheck(env: Record<string, string>): Promise<StepResult> {
+      const release = await readWorkflow('obsidian-plugin-release.yml');
+      return runStep(getRun(release, 'Check the release inputs'), folder, { BUMP: 'patch', DRAFT: 'false', TAG_INPUT: '', ...env });
+    }
+
+    it.each(['major', 'minor', 'patch', 'premajor', 'preminor', 'prepatch', 'prerelease', '1.2.3', '1.3.0-beta.1'])('should accept the bump %s', async (bump) => {
+      const result = await runInputCheck({ BUMP: bump });
+      expect(result.status, result.output).toBe(0);
+    });
+
+    it.each(['huge', 'v1.2.3', '1.2', '1.2.3; rm -rf /'])('should refuse the bump %s', async (bump) => {
+      const result = await runInputCheck({ BUMP: bump });
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(`::error::The bump '${bump}' is not major`);
+    });
+
+    it('should refuse a tag or a draft in bump mode', async () => {
+      const withTag = await runInputCheck({ TAG_INPUT: '1.2.3' });
+      expect(withTag.status).toBe(1);
+      expect(withTag.output).toContain('::error::The tag input releases an existing tag');
+      const asDraft = await runInputCheck({ DRAFT: 'true' });
+      expect(asDraft.status).toBe(1);
+      expect(asDraft.output).toContain('::error::Bump mode moves the default branch');
+    });
+  });
+
+  // Each case spawns a few git processes, which take seconds on Windows.
+  describe('Make the release commit', { timeout: GIT_TIMEOUT_IN_MILLISECONDS }, () => {
+    async function makeReleaseCommit(env: Record<string, string>, scripts: Record<string, string>): Promise<StepResult> {
+      const release = await readWorkflow('obsidian-plugin-release.yml');
+      await writeFile(join(folder, 'package.json'), JSON.stringify({ scripts }));
+      spawnSync('git', ['init', '-q', '-b', 'detached', folder]);
+      return runStep(getRun(release, 'Make the release commit'), folder, {
+        BUMP: 'minor',
+        DEFAULT_BRANCH: 'main',
+        DRY_RUN: 'false',
+        GIT_CONFIG_GLOBAL: join(folder, 'gitconfig'),
+        GIT_CONFIG_NOSYSTEM: '1',
+        PACKAGE_MANAGER: 'npm',
+        RUN: 'echo pm-run',
+        ...env
+      });
+    }
+
+    beforeEach(async () => {
+      await writeFile(join(folder, 'gitconfig'), '');
+    });
+
+    it('should run the version script with npm\'s separator, on a branch named like the default branch', async () => {
+      const result = await makeReleaseCommit({}, { version: 'jiti scripts/version.ts' });
+      expect(result.status, result.output).toBe(0);
+      expect(result.output).toBe('pm-run version -- minor --no-release --no-checks --no-changelog-editing\n');
+      const branch = spawnSync('git', ['-C', folder, 'symbolic-ref', '--short', 'HEAD'], { encoding: 'utf-8' }).stdout.trim();
+      expect(branch).toBe('main');
+    });
+
+    it('should prefer the release script, pass the arguments as they are to other package managers, and add --dry-run', async () => {
+      const result = await makeReleaseCommit({ DRY_RUN: 'true', PACKAGE_MANAGER: 'pnpm' }, { release: 'jiti scripts/release.ts', version: 'x' });
+      expect(result.status, result.output).toBe(0);
+      expect(result.output).toBe('pm-run release minor --no-release --no-checks --no-changelog-editing --dry-run\n');
+    });
+  });
+
+  // Each case spawns a few dozen git processes, which take seconds on Windows.
+  describe('Push the release', { timeout: GIT_TIMEOUT_IN_MILLISECONDS }, () => {
+    const REPOSITORY = 'owner/plugin';
+    const TOKEN = 'token';
+    let baseSha = '';
+    let remote = '';
+    let work = '';
+
+    function git(cwd: string, ...$arguments: string[]): string {
+      const result = spawnSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...$arguments], {
+        encoding: 'utf-8',
+        env: { ...process.env, GIT_CONFIG_GLOBAL: join(folder, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' }
+      });
+      return result.stdout.trim();
+    }
+
+    // Makes the release commit on top of `parent`, changing `files`, tags it 1.2.3 and bundles it the way `prepare` does.
+    async function makeRelease(files: Record<string, string>, parent = baseSha): Promise<void> {
+      git(work, 'switch', '-q', '--detach', parent);
+      for (const [file, content] of Object.entries(files)) {
+        await writeFile(join(work, file), content);
+      }
+      git(work, 'add', '.');
+      git(work, 'commit', '-q', '-m', 'chore: release 1.2.3');
+      git(work, 'tag', '-a', '1.2.3', '-m', '1.2.3');
+      await mkdir(join(folder, 'workspace', 'release-bundle'), { recursive: true });
+      git(work, 'bundle', 'create', join(folder, 'workspace', 'release-bundle', 'release.bundle'), 'refs/tags/1.2.3', `^${baseSha}`);
+    }
+
+    async function runReleaseStep(name: string, env: Record<string, string> = {}): Promise<ReleaseStepResult> {
+      const release = await readWorkflow('obsidian-plugin-release.yml');
+      const outputPath = join(folder, 'output');
+      await writeFile(outputPath, '');
+      const runnerTemporary = join(folder, 'runner-temp');
+      await mkdir(runnerTemporary, { recursive: true });
+      const result = runStep(getRun(release, name), join(folder, 'workspace'), {
+        BASE_SHA: baseSha,
+        DEFAULT_BRANCH: 'main',
+        GH_TOKEN: TOKEN,
+        GIT_CONFIG_GLOBAL: join(folder, 'gitconfig'),
+        GIT_CONFIG_NOSYSTEM: '1',
+        GITHUB_OUTPUT: toPosix(outputPath),
+        GITHUB_REPOSITORY: REPOSITORY,
+        GITHUB_WORKSPACE: toPosix(join(folder, 'workspace')),
+        RUNNER_TEMP: toPosix(runnerTemporary),
+        TAG: '1.2.3',
+        ...env
+      });
+      return { outputs: parseOutputs(await readFile(outputPath, 'utf-8')), result };
+    }
+
+    // A remote whose main holds a base commit, and a clone of it to make the release commits in.
+    beforeEach(async () => {
+      remote = join(folder, 'remote.git');
+      work = join(folder, 'work');
+      await mkdir(join(folder, 'workspace'), { recursive: true });
+      // The steps reach github.com; this sends that URL to the local repository instead.
+      await writeFile(
+        join(folder, 'gitconfig'),
+        `[url "${toPosix(remote)}"]\n\tinsteadOf = https://x-access-token:${TOKEN}@github.com/${REPOSITORY}.git\n`
+      );
+      spawnSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
+      spawnSync('git', ['init', '-q', '-b', 'main', work]);
+      await writeFile(join(work, 'manifest.json'), '{"version":"1.2.2"}');
+      await writeFile(join(work, 'main.ts'), 'code');
+      git(work, 'add', '.');
+      git(work, 'commit', '-q', '-m', 'base');
+      git(work, 'push', '-q', remote, 'main');
+      baseSha = git(work, 'rev-parse', 'HEAD');
+    }, GIT_TIMEOUT_IN_MILLISECONDS);
+
+    it('should push the tag of a release commit that only bumps the version, and then move the branch to it', async () => {
+      await makeRelease({ 'CHANGELOG.md': '## 1.2.3\n', 'manifest.json': '{"version":"1.2.3"}', 'versions.json': '{}' });
+      const commit = git(work, 'rev-parse', 'HEAD');
+      const checked = await runReleaseStep('Check the release commit');
+      expect(checked.result.status, checked.result.output).toBe(0);
+      expect(checked.outputs).toEqual({ commit, tag: '1.2.3' });
+
+      const pushed = await runReleaseStep('Push the tag');
+      expect(pushed.result.status, pushed.result.output).toBe(0);
+      expect(git(remote, 'rev-parse', '1.2.3^{commit}')).toBe(commit);
+      expect(git(remote, 'rev-parse', 'main')).toBe(baseSha);
+
+      const published = await runReleaseStep('Publish the default branch', { COMMIT: commit });
+      expect(published.result.status, published.result.output).toBe(0);
+      expect(git(remote, 'rev-parse', 'main')).toBe(commit);
+    });
+
+    it('should bundle the one tag on the release commit, and refuse a release commit without one', async () => {
+      const release = await readWorkflow('obsidian-plugin-release.yml');
+      const outputPath = join(folder, 'output');
+      const env = { BASE_SHA: baseSha, GITHUB_OUTPUT: toPosix(outputPath), RUNNER_TEMP: toPosix(folder) };
+      git(work, 'commit', '-q', '--allow-empty', '-m', 'chore: release 1.2.3');
+      await writeFile(outputPath, '');
+      const untagged = runStep(getRun(release, 'Bundle the release commit'), work, env);
+      expect(untagged.status).toBe(1);
+      expect(untagged.output).toContain('::error::The release script should leave exactly one tag on the release commit, and it left: none.');
+
+      git(work, 'tag', '-a', '1.2.3', '-m', '1.2.3');
+      const bundled = runStep(getRun(release, 'Bundle the release commit'), work, env);
+      expect(bundled.status, bundled.output).toBe(0);
+      expect(parseOutputs(await readFile(outputPath, 'utf-8'))).toEqual({ tag: '1.2.3' });
+      const heads = git(work, 'bundle', 'list-heads', join(folder, 'release.bundle'));
+      expect(heads.split(' ', 2)[1]).toBe('refs/tags/1.2.3');
+    });
+
+    it('should refuse a release commit whose parent is not the gated commit', async () => {
+      git(work, 'commit', '-q', '--allow-empty', '-m', 'not gated');
+      await makeRelease({ 'manifest.json': '{"version":"1.2.3"}' }, git(work, 'rev-parse', 'HEAD'));
+      const { result } = await runReleaseStep('Check the release commit');
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(`::error::The release commit ${git(work, 'rev-parse', 'HEAD')} should have the gated commit ${baseSha} as its only parent`);
+      expect(git(remote, 'tag', '--list')).toBe('');
+    });
+
+    it('should refuse a release commit that changes more than the version files', async () => {
+      await makeRelease({ 'main.ts': 'changed', 'manifest.json': '{"version":"1.2.3"}' });
+      const { result } = await runReleaseStep('Check the release commit');
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('::error::The release commit changes more than the version files: main.ts.');
+    });
+
+    it('should refuse when the default branch moved since the gate', async () => {
+      await makeRelease({ 'manifest.json': '{"version":"1.2.3"}' });
+      git(work, 'switch', '-q', '-C', 'main', baseSha);
+      git(work, 'commit', '-q', '--allow-empty', '-m', 'later');
+      git(work, 'push', '-q', remote, 'main');
+      const { result } = await runReleaseStep('Check the release commit');
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(`::error::main moved from the gated commit ${baseSha}`);
+    });
+
+    it.each(['', '-x', '1.2.3;x', 'refs/heads/main'])('should refuse the tag name \'%s\'', async (tag) => {
+      const { result } = await runReleaseStep('Check the release commit', { TAG: tag });
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('is not a version tag.');
+    });
+
+    it('should leave the default branch alone when it moved during the release', async () => {
+      await makeRelease({ 'manifest.json': '{"version":"1.2.3"}' });
+      const commit = git(work, 'rev-parse', 'HEAD');
+      git(work, 'push', '-q', remote, 'refs/tags/1.2.3');
+      git(work, 'switch', '-q', '-C', 'main', baseSha);
+      git(work, 'commit', '-q', '--allow-empty', '-m', 'later');
+      git(work, 'push', '-q', remote, 'main');
+      const later = git(work, 'rev-parse', 'HEAD');
+      const { result } = await runReleaseStep('Publish the default branch', { COMMIT: commit });
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(`::error::main moved from ${baseSha} to ${later} while the release ran`);
+      expect(git(remote, 'rev-parse', 'main')).toBe(later);
     });
   });
 
