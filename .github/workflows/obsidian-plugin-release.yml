@@ -267,8 +267,8 @@ jobs:
         if: inputs.integration-command != ''
         env:
           INTEGRATION_COMMAND: ${{ inputs.integration-command }}
-        # The command is the caller's own input, so it is split into words on purpose.
-        run: xvfb-run -a $INTEGRATION_COMMAND
+        # The command is the caller's own input, run by a shell so it may chain commands with `&&`.
+        run: xvfb-run -a bash -c "$INTEGRATION_COMMAND"
 
   prepare:
     needs: gate
