@@ -22,6 +22,10 @@ import {
   pluginNameAsCodeRule
 } from './markdownlint-rules/plugin-name-as-code.ts';
 import {
+  PLUGIN_README_SHAPE_RULE_NAME,
+  pluginReadmeShapeRule
+} from './markdownlint-rules/plugin-readme-shape.ts';
+import {
   TOOL_NAME_AS_CODE_RULE_NAME,
   toolNameAsCodeRule
 } from './markdownlint-rules/tool-name-as-code.ts';
@@ -41,6 +45,10 @@ export const obsidianMarkdownlintCli2Config: MarkdownlintCli2ConfigSchema = {
     [COMMAND_NAME_AS_CODE_RULE_NAME]: true,
     [HOTKEY_AS_CODE_RULE_NAME]: true,
     [PLUGIN_NAME_AS_CODE_RULE_NAME]: true,
+    // Checks only a plugin's repository-root README.md, and its skeleton only once it has a `## Quick start` section. A
+    // plugin exempt from the Documentation list's debugging entry overrides this key with
+    // `{ requiresDebuggingEntry: false }`.
+    [PLUGIN_README_SHAPE_RULE_NAME]: true,
     [TOOL_NAME_AS_CODE_RULE_NAME]: true
   },
   customRules: [
@@ -48,6 +56,7 @@ export const obsidianMarkdownlintCli2Config: MarkdownlintCli2ConfigSchema = {
     commandNameAsCodeRule,
     hotkeyAsCodeRule,
     pluginNameAsCodeRule,
+    pluginReadmeShapeRule,
     toolNameAsCodeRule
   ]
 };

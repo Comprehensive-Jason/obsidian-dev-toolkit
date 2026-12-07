@@ -126,6 +126,41 @@ The shared config also enables `hotkey-as-code`: a hotkey is one code span over 
 
 It leaves alone a key joined to a mouse action, `` `Alt` + click ``, and code names joined by `+` in prose, `` `loadPlugin` + `manifests` ``, whose first span is no modifier.
 
+## Plugin README shape
+
+The shared config also enables `plugin-readme-shape`, which checks the repository-root `README.md` of a plugin (a project with a `manifest.json` and a `src/main.ts`). Every other Markdown file, and the README of a project that is not a plugin, is left alone. Nothing it reports is fixable, since each finding needs prose.
+
+Once the README has a `## Quick start` section, it is held to the four-audience skeleton, so a README still in an older shape passes until it is migrated:
+
+1. Above the first `##` section: a one-line description under the badge line, then a hero film or screenshot, then a list of 3 to 5 key features.
+2. The sections `## Quick start`, `## Feature tour`, `## Documentation`, `## See also`, the optional `## Rebranding` and `## Attributions`, `## Support` and `## License`, in that order, and no others.
+3. `## Quick start`: 2 or 3 numbered steps, a link to the docs site `https://mnaoumov.dev/<repo name>/` and the `<plugin id>-demo-vault.zip` download.
+4. `## Feature tour`: 1 to 5 `###` features, each in at most three sentences with at most one picture and a `More:` line linking its docs page.
+5. `## Documentation`: a list of absolute `https` links, one of them to the docs site, and a Debugging entry naming the plugin id and linking `https://mnaoumov.dev/obsidian-lib/guides/debugging/`.
+
+Whatever its shape, every line naming `images/films/<name>.gif` must be the demo-film line, with an alt text that says what happens in the film and a width of `600` (desktop) or `580` (phone):
+
+```html
+<a href="https://github.com/<owner>/<repo>/blob/HEAD/images/films/<name>.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/<owner>/<repo>/HEAD/images/films/<name>.png"><img src="images/films/<name>.gif" alt="<what happens>" width="600"></picture></a>
+```
+
+and `images/films/` must hold the film's `.gif`, `.mp4` and `.png`, the GIF at most 2048 KB, which is what [`encode-demo-films`](/obsidian-dev-toolkit/guides/demo-films/) writes.
+
+The plugin id comes from `manifest.json`, and the `<owner>/<repo>` slug from `package.json` `repository`, else the `origin` remote. A plugin with neither passes the rule's `repo` option. A plugin whose README needs no Debugging entry, such as a debugging plugin, turns that one check off:
+
+```ts
+// scripts/markdownlint-cli2-config.ts
+import { obsidianMarkdownlintCli2Config } from '@mnaoumov/obsidian-dev-toolkit/linters/markdownlint-cli2-config';
+
+export const config = {
+  ...obsidianMarkdownlintCli2Config,
+  config: {
+    ...obsidianMarkdownlintCli2Config.config,
+    'plugin-readme-shape': { requiresDebuggingEntry: false }
+  }
+};
+```
+
 ## Where to go next
 
 - [Commands](/obsidian-dev-toolkit/guides/cli-commands/): the plugin builder, the development build with hot reload, and the plugin release.
