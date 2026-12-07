@@ -53,6 +53,10 @@ ruleTester.run('prefer-for-each-window', toRuleTesterModule(preferForEachWindow)
       name: 'a method other than on'
     },
     {
+      code: 'class Source {\n  #on(eventName: string): void {}\n\n  subscribe(): void {\n    this.#on(\'window-open\');\n  }\n}',
+      name: 'a private method named on'
+    },
+    {
       // eslint-disable-next-line no-template-curly-in-string -- The fixture is source code holding a template literal.
       code: 'workspace.on(eventName, handler);\nworkspace.on(`window-${kind}`, handler);\nworkspace[method](\'window-open\', handler);\nworkspace[0](\'window-open\', handler);\non(\'window-open\', handler);\nworkspace.on();',
       name: 'an event name or method that is not a static string, or no member call'
