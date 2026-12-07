@@ -203,6 +203,7 @@ const HIGHLIGHT_REG_EXP = /[=]=(?=\S)(?<Text>.*?\S)==/g;
 const INLINE_COMMENT_REG_EXP = /%%.*?%%/g;
 const LEADING_NUMBER_REG_EXP = /^\d+\s+/;
 const MARKDOWN_LINK_REG_EXP = /(?<Bang>!?)\[(?<Text>(?:\\.|[^\]\\])*)\]\((?:<(?<AngleDestination>[^>]*)>|(?<Destination>[^\s()]*))(?<Title>\s+"[^"]*")?\)/g;
+const MARKDOWN_LINK_AT_INDEX_REG_EXP = new RegExp(MARKDOWN_LINK_REG_EXP.source, 'y');
 const SCHEME_REG_EXP = /^[a-z][\d+.a-z-]*:/i;
 const MIN_DIRECTIVE_COLONS = 3;
 const MIN_FENCE_MARKER_LENGTH = 3;
@@ -726,6 +727,17 @@ function splitCodeSpans(line: string): CodeSpanPart[] {
   let textStart = 0;
   let index = 0;
   while (index < line.length) {
+    // A Markdown link whose text holds a code span is still a link: [`{{uuid}}`](<./uuid.md>) is skipped whole, so its
+    // code span is never split out of it, and the link is resolved with the rest of the text.
+    if (line[index] === '[') {
+      MARKDOWN_LINK_AT_INDEX_REG_EXP.lastIndex = index;
+      const linkMatch = MARKDOWN_LINK_AT_INDEX_REG_EXP.exec(line);
+      if (linkMatch !== null) {
+        index += linkMatch[0].length;
+        continue;
+      }
+    }
+
     if (line[index] !== '`') {
       index++;
       continue;
