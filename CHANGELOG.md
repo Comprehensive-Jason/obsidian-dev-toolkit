@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 14.1.0
+
+This release has 4 new features, 1 fix and 2 documentation changes. 3 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **linters:** add the `prefer-for-each-window` `ESLint` rule
+- **linters:** add the hotkey-as-code `markdownlint` rule
+- **linters:** report Obsidian internals declared through local interfaces, intersections and casts
+- **linters:** report a cast of an Obsidian class to a local constructor type
+
+### Fixed
+
+- **bundlers:** model the mobile-load check window as a webview window
+
+### Documentation
+
+- **agents:** name Vault Caretaker, the renamed Vault Problems
+- **debugging:** add a WebStorm attach guide
+
 ## 14.0.0
 
 This release has 1 breaking change, 4 new features, 2 fixes and 1 documentation change. 6 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
