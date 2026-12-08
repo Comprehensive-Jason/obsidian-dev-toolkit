@@ -4,6 +4,7 @@
  * Verifies the conversion of a demo-vault note into a Starlight page.
  */
 
+import dedent from 'dedent';
 import {
   describe,
   expect,
@@ -187,6 +188,26 @@ describe('convertMarkdownLines', () => {
     expect(convertBody('See [`{{topic}}`](<./Topics/Central topic.md>) and `[a](Topics/Central topic.md)`.')).toBe(
       'See [`{{topic}}`](../topics/central-topic/) and `[a](Topics/Central topic.md)`.'
     );
+  });
+
+  it('should resolve the destination of a link reference definition and keep its label and title', () => {
+    expect(convertBody(dedent`
+      | [\`topic\`][topic] | [scan][] |
+
+      [topic]: <./Topics/Central topic.md#Some Heading>
+        [scan]: scan.pdf "The scan"
+      [self]: <#Local heading>
+      [web]: https://example.com
+      [missing]: <./Missing.md>
+    `)).toBe(dedent`
+      | [\`topic\`][topic] | [scan][] |
+
+      [topic]: ../topics/central-topic/#some-heading
+        [scan]: ../vault-files/scan.pdf "The scan"
+      [self]: #local-heading
+      [web]: https://example.com
+      [missing]: <./Missing.md>
+    `);
   });
 
   it('should skip a longer backtick run when looking for the closing one', () => {

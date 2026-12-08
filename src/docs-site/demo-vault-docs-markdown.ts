@@ -208,6 +208,7 @@ const H1_REG_EXP = /^# (?<Title>.+?)\s*#*\s*$/;
 const HIGHLIGHT_REG_EXP = /[=]=(?=\S)(?<Text>.*?\S)==/g;
 const INLINE_COMMENT_REG_EXP = /%%.*?%%/g;
 const LEADING_NUMBER_REG_EXP = /^\d+\s+/;
+const LINK_REFERENCE_DEFINITION_REG_EXP = /^(?<Prefix> {0,3}\[(?:\\.|[^\]\\])+\]:[ \t]*)(?:<(?<AngleDestination>[^>]*)>|(?<Destination>\S+))(?<Title>(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*)$/;
 const MARKDOWN_LINK_REG_EXP = /(?<Bang>!?)\[(?<Text>(?:\\.|[^\]\\])*)\]\((?:<(?<AngleDestination>[^>]*)>|(?<Destination>[^\s()]*))(?<Title>\s+"[^"]*")?\)/g;
 const MARKDOWN_LINK_AT_INDEX_REG_EXP = new RegExp(MARKDOWN_LINK_REG_EXP.source, 'y');
 const SCHEME_REG_EXP = /^[a-z][\d+.a-z-]*:/i;
@@ -346,7 +347,7 @@ export function convertMarkdownLines(lines: readonly string[], context: DemoVaul
 
     const calloutMatch = CALLOUT_REG_EXP.exec(line);
     if (calloutMatch === null) {
-      output.push(convertInline(line, context));
+      output.push(convertLinkReferenceDefinition(line, context) ?? convertInline(line, context));
     } else {
       state.callout = { lines: [], title: getMandatoryNamedGroup(calloutMatch, 'Title'), type: getMandatoryNamedGroup(calloutMatch, 'Type') };
     }
@@ -475,6 +476,20 @@ function convertInlineText(text: string, context: DemoVaultNoteConversionContext
       title: ''
     }));
   return withWikilinks.replaceAll(HIGHLIGHT_REG_EXP, '<mark>$<Text></mark>');
+}
+
+// A link reference definition (`[require]: <../02 Core functions.md#require>`) keeps a link's destination apart from
+// the link, so a table can stay narrow. Its destination is resolved like an inline link's, and the line keeps its label
+// and title. One that cannot be resolved stays as written.
+function convertLinkReferenceDefinition(line: string, context: DemoVaultNoteConversionContext): null | string {
+  const match = LINK_REFERENCE_DEFINITION_REG_EXP.exec(line);
+  if (match === null) {
+    return null;
+  }
+
+  const destination = getOptionalNamedGroup(match, 'AngleDestination') ?? getMandatoryNamedGroup(match, 'Destination');
+  const url = resolveLinkUrl(destination.trim(), context);
+  return url === null ? line : `${getMandatoryNamedGroup(match, 'Prefix')}${url}${getMandatoryNamedGroup(match, 'Title')}`;
 }
 
 function escapeLinkText(text: string): string {
@@ -718,6 +733,24 @@ function replaceMatches(text: string, regExp: RegExp, replacer: (match: RegExpEx
   }
 
   return result + text.slice(lastIndex);
+}
+
+function resolveLinkUrl(destination: string, context: DemoVaultNoteConversionContext): null | string {
+  if (destination === '' || SCHEME_REG_EXP.test(destination) || destination.startsWith('/')) {
+    return null;
+  }
+
+  const { anchor, pathPart } = parseDestination(destination);
+  if (pathPart === '') {
+    return anchor === '' ? null : anchor;
+  }
+
+  const target = context.resolveLink(safeDecode(pathPart), false);
+  if (target === null) {
+    return null;
+  }
+
+  return target.kind === 'note' ? `${target.route}${anchor}` : target.url;
 }
 
 function safeDecode(value: string): string {
