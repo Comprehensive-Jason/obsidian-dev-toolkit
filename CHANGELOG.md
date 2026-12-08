@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 14.3.0
+
+This release has 1 new feature and 2 fixes. 2 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **linters:** report a bare vault.setConfig in an integration test
+
+### Fixed
+
+- **docs-site:** embed a demo-vault image by its site-absolute URL
+- **docs-site:** resolve a demo-vault link whose text is a code span
+
 ## 14.2.0
 
 This release has 2 new features and 1 fix.
