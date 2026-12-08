@@ -3,7 +3,7 @@
  *
  * The `archive-demo-vault` command: runs {@link archivePluginDemoVault} on the built plugin and turns the result into
  * an exit code. The `obsidian-plugin-release.yml` reusable workflow runs it after the build, so a release made in CI
- * carries the same demo vault archive as one made with `npm run version`.
+ * carries the same demo vault archive as one made with `npm run release`.
  */
 
 import process from 'node:process';
