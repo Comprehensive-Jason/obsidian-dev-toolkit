@@ -9,7 +9,7 @@ The toolkit ships three reusable `GitHub` workflows, so a plugin repository carr
 | --- | --- | --- |
 | `obsidian-plugin-ci.yml` | Installs the dependencies and runs the gate; optionally publishes a coverage badge. | `push` and `pull_request` |
 | `obsidian-plugin-release.yml` | Checks the tag, builds the plugin, archives the demo vault, publishes the `GitHub` release and attests its assets. In bump mode it first gates the default branch and cuts the release itself. | `push` of a tag, or `workflow_dispatch` |
-| `obsidian-plugin-attest-release-assets.yml` | Attests the assets of a release made elsewhere, such as by `npm run version`. | `release: published` |
+| `obsidian-plugin-attest-release-assets.yml` | Attests the assets of a release made elsewhere, such as by `npm run release`. | `release: published` |
 
 Each call pins the workflow to a release tag of the toolkit, which is the version number with no `v`. The workflows ship from 3.0.0 on. Pin the same version as the toolkit in your `package.json`, so the commands the workflows run (`generate-coverage-badge`, `archive-demo-vault`) are the ones installed. [Dependabot's `github-actions` ecosystem](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot) updates the pin along with your other actions.
 
@@ -99,14 +99,14 @@ Push only the tag at first, and push the branch once the job has passed:
 git push origin HEAD:main
 ```
 
-Obsidian reads the plugin's version from `manifest.json` on the default branch and downloads the assets of the release with that tag. A branch pushed before the release exists names a release users cannot install yet, and one whose release job then fails names it for good. The workflow is triggered by the tag alone, so it cannot push the branch for you; that step stays yours. `npm run version` does it in this order by itself.
+Obsidian reads the plugin's version from `manifest.json` on the default branch and downloads the assets of the release with that tag. A branch pushed before the release exists names a release users cannot install yet, and one whose release job then fails names it for good. The workflow is triggered by the tag alone, so it cannot push the branch for you; that step stays yours. `npm run release` does it in this order by itself.
 
 The read-only `build` job does the following, in order:
 
 1. **Checks the tag.** Obsidian finds a release by the version in the plugin's manifest, so a tag that is not that version is a release that never reaches anyone. The job fails unless the tag is the `version` of `manifest.json`. For a tag with a `-` in it, it compares against `manifest-beta.json` when the plugin has one.
 2. **Checks the tag is on the default branch.** The tip of the default branch must be an ancestor of the tagged commit. The tag may be ahead of the branch, since the branch is pushed after the release. The job fails for a tag cut from another branch, or when the default branch has commits the tag lacks.
 3. **Builds the plugin** with `build-command`, into `dist/build`. For a tag with a `-` in it, `manifest-beta.json` then replaces the built `manifest.json` when the plugin has one, because [BRAT](https://community.obsidian.md/plugins/obsidian42-brat) reads the `manifest.json` release asset, so that asset must carry the pre-release version.
-4. **Archives the demo vault** when the plugin has a `demo-vault/` folder, with the toolkit's `archive-demo-vault` command, so the release carries the same archive `npm run version` attaches. See [Demo Vault](/obsidian-dev-toolkit/guides/demo-vault/).
+4. **Archives the demo vault** when the plugin has a `demo-vault/` folder, with the toolkit's `archive-demo-vault` command, so the release carries the same archive `npm run release` attaches. See [Demo Vault](/obsidian-dev-toolkit/guides/demo-vault/).
 5. **Collects the release.** Every file in `dist/build` is an asset: `main.js`, `manifest.json`, `styles.css` and the demo vault archive. An empty file is left out with a warning, because `GitHub` refuses a 0-byte asset and rolls the whole release back. The release notes are the tag's section of `CHANGELOG.md`: the lines under `## <version>` (also `## [<version>]`, `## v<version>`, or the version followed by a date) up to the next second-level heading. The job fails when `CHANGELOG.md` has no such section. A plugin without a `CHANGELOG.md` gets notes generated from the changes since the previous release.
 
 The `release` job then receives the assets and the notes, with no checkout and no install, and:
@@ -122,7 +122,7 @@ The `release` job then receives the assets and the notes, with no checkout and n
 | `attest` | `true` | Attest the assets. Without it, the caller needs only `contents: write`. |
 | `draft` | `false` | Create the release as a draft. |
 
-The toolkit's own `npm run version` (see [Commands](/obsidian-dev-toolkit/guides/cli-commands/#version-management)) bumps the version, tags and creates the release from your machine. A plugin that releases that way does not need this workflow, only the attestation one below.
+The toolkit's own `npm run release` (see [Commands](/obsidian-dev-toolkit/guides/cli-commands/#version-management)) bumps the version, tags and creates the release from your machine. A plugin that releases that way does not need this workflow, only the attestation one below.
 
 ## Release on CI
 
@@ -168,7 +168,7 @@ Start it from the repository's Actions tab, or with `gh workflow run release.yml
 2. **`prepare`** (read-only) checks out the same commit and runs the plugin's release script, `release` when `package.json` has one and `version` otherwise, with `<bump> --no-release --no-checks --no-changelog-editing`. That writes the version files and the changelog from the commit messages, commits and tags, and pushes nothing. `--no-checks` only skips the gate `gate` already ran on that commit: the build and the community directory checks still run. The commit and its tag leave the job as a `git bundle` artifact.
 3. **`push-tag`** holds the write token and runs no plugin code. It refuses the bundle unless the release commit's only parent is the gated commit, the commit changes nothing but `manifest.json`, `manifest-beta.json`, `package.json`, `package-lock.json`, `versions.json` and `CHANGELOG.md`, and the default branch still points at the gated commit. Then it pushes the tag alone.
 4. **`build`** and **`release`** release that tag exactly as in tag mode.
-5. **`publish-branch`** holds the write token and runs no plugin code. Once the release is public, it checks that the default branch has not moved, and fast-forwards it to the release commit. So the branch never names a release that does not exist, the same order `npm run version` keeps.
+5. **`publish-branch`** holds the write token and runs no plugin code. Once the release is public, it checks that the default branch has not moved, and fast-forwards it to the release commit. So the branch never names a release that does not exist, the same order `npm run release` keeps.
 
 With `dry-run` on, `prepare` runs the release script with `--dry-run` as well and the run stops there: nothing is committed, tagged, pushed or published, and the run's summary says what the release would have been.
 

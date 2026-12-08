@@ -275,6 +275,7 @@
     "lint:md": "jiti scripts/lint-md.ts",
     "lint:md:fix": "jiti scripts/lint-md-fix.ts",
     "prepare": "jiti scripts/prepare.ts",
+    "release": "jiti scripts/version.ts",
     "smoke:pack": "jiti scripts/smoke-pack.ts",
     "spellcheck": "jiti scripts/spellcheck.ts",
     "test": "jiti scripts/test.ts",
@@ -282,8 +283,7 @@
     "test:integration": "jiti scripts/test-integration.ts",
     "test:integration:obsidian": "jiti scripts/test-integration-obsidian.ts",
     "test:integration:obsidian:android": "jiti scripts/test-integration-obsidian-android.ts",
-    "test:watch": "jiti scripts/test-watch.ts",
-    "version": "jiti scripts/version.ts"
+    "test:watch": "jiti scripts/test-watch.ts"
   },
   "overrides": {
     "@mnaoumov/typescript-lib": "$@mnaoumov/typescript-lib",
@@ -340,7 +340,7 @@
     "@commitlint/cli": "^21.3.0",
     "@jest/globals": "^30.5.2",
     "@mnaoumov/obsidian-lib": "^13.1.0",
-    "@mnaoumov/typescript-dev-toolkit": "^13.3.0",
+    "@mnaoumov/typescript-dev-toolkit": "^14.1.0",
     "@obsidian-typings/obsidian-public-latest": "^6.66.0",
     "@parcel/config-default": "^2.16.4",
     "@parcel/core": "^2.16.4",
@@ -399,7 +399,7 @@
     "tslib": "^2.9.1",
     "typedoc-plugin-mdn-links": "^5.1.1",
     "unplugin-vue": "^8.0.1",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2",
     "vue": "^3.5.47",
     "webpack": "^5.113.0"
@@ -408,7 +408,7 @@
     "@babel/core": "^7.29.7 || ^8.0.0",
     "@jest/globals": "^30.5.2",
     "@mnaoumov/obsidian-lib": "^6.0.0 || ^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0 || ^13.0.0",
-    "@mnaoumov/typescript-dev-toolkit": "^13.0.0",
+    "@mnaoumov/typescript-dev-toolkit": "^14.1.0",
     "@parcel/config-default": "^2.16.4",
     "@parcel/core": "^2.16.4",
     "@parcel/plugin": "^2.16.4",

@@ -1,6 +1,6 @@
 ---
 name: release
-description: Check, cut and publish a release of an Obsidian plugin that uses @mnaoumov/obsidian-dev-toolkit (`npm run version`, `npx check-plugin`, `npx update-workflow-pins`, the reusable `obsidian-plugin-ci.yml`, `obsidian-plugin-release.yml` and `obsidian-plugin-attest-release-assets.yml` workflows). Use it to bump the version, tag and publish, release a beta for BRAT, read a failing community directory check (manifest, `versions.json`, tag, assets, API version floor), fix `workflow-pin-version-mismatch`, set `minAppVersion`, or recover a release that stopped halfway. Not for build or mobile-load failures (build), failing tests (test), lint, scanner or scorecard findings in the code and CSS (lint), or the demo vault's content and suites (demo-vault).
+description: Check, cut and publish a release of an Obsidian plugin that uses @mnaoumov/obsidian-dev-toolkit (`npm run release`, `npx check-plugin`, `npx update-workflow-pins`, the reusable `obsidian-plugin-ci.yml`, `obsidian-plugin-release.yml` and `obsidian-plugin-attest-release-assets.yml` workflows). Use it to bump the version, tag and publish, release a beta for BRAT, read a failing community directory check (manifest, `versions.json`, tag, assets, API version floor), fix `workflow-pin-version-mismatch`, set `minAppVersion`, or recover a release that stopped halfway. Not for build or mobile-load failures (build), failing tests (test), lint, scanner or scorecard findings in the code and CSS (lint), or the demo vault's content and suites (demo-vault).
 ---
 
 # Release an Obsidian plugin with `@mnaoumov/obsidian-dev-toolkit`
@@ -9,7 +9,7 @@ Run every command from the plugin root. The id and version come from `manifest.j
 
 ## Safety
 
-- A release pushes a tag and a commit and publishes a `GitHub` release. Do not run `npm run version` unless the user asked for that release.
+- A release pushes a tag and a commit and publishes a `GitHub` release. Do not run `npm run release` unless the user asked for that release.
 - Never force-push, and never move or delete a published tag or release. A bad release is fixed by the next version.
 - `npx check-plugin` and `npx update-workflow-pins --dry-run` change nothing, so they are always safe.
 
@@ -20,12 +20,12 @@ Run every command from the plugin root. The id and version come from `manifest.j
 | Can this be released? | `npx check-plugin` (add `--require-assets` after a build, `--tag=<x.y.z>` to check a tag) |
 | Would the community directory's scanner pass it? | `npx check-plugin --scanner` (downloads and runs the scanner's own action: minutes, needs network) |
 | Is `minAppVersion` high enough for the API the code calls? | `npx check-plugin --api-version` |
-| Cut the release | `npm run version '--' patch` (or `minor`, `major`, `x.y.z`; quote the `--` in `PowerShell`) |
+| Cut the release | `npm run release '--' patch` (or `minor`, `major`, `x.y.z`; quote the `--` in `PowerShell`) |
 | Release with no terminal (an agent, CI) | add `--no-changelog-editing`, or `--changelog-file <path>` with prepared notes |
-| A beta for BRAT | `npm run version '--' prepatch` (or `preminor`, `premajor`, `prerelease`) |
+| A beta for BRAT | `npm run release '--' prepatch` (or `preminor`, `premajor`, `prerelease`) |
 | Move the workflow pins after a toolkit upgrade | `npx update-workflow-pins` |
 
-`npm run version` runs the branch gate, settles the changelog, writes `manifest.json`, `versions.json`, `package.json` and the lockfile, runs the community directory checks, commits and tags. It then pushes the tag only, creates the `GitHub` release with every file in `dist/build` (the demo vault archive among them), verifies it, and pushes the branch last. Plugin flags: `--min-app-version=<x.y.z>`, `--api-version`, `--no-demo-vault`, `--no-release-checks`.
+`npm run release` runs the branch gate, settles the changelog, writes `manifest.json`, `versions.json`, `package.json` and the lockfile, runs the community directory checks, commits and tags. It then pushes the tag only, creates the `GitHub` release with every file in `dist/build` (the demo vault archive among them), verifies it, and pushes the branch last. Plugin flags: `--min-app-version=<x.y.z>`, `--api-version`, `--no-demo-vault`, `--no-release-checks`.
 
 ## `minAppVersion`
 
@@ -36,9 +36,9 @@ Every stable release sets `minAppVersion` to the latest public desktop Obsidian,
 | Finding | Fix |
 | --- | --- |
 | An id or name holding `obsidian` or `plugin`, a description over 250 characters or naming Obsidian | Edit `manifest.json`. A listed id is exempt and can never change. |
-| `versions-missing-manifest-version` | A hand bump skipped `versions.json`. Release through `npm run version` instead of editing versions by hand. |
+| `versions-missing-manifest-version` | A hand bump skipped `versions.json`. Release through `npm run release` instead of editing versions by hand. |
 | `versions-min-app-version-mismatch` / `-decreasing` | The entry for the current version must equal `minAppVersion`, and no newer version may map a lower minimum. |
-| `package-version-mismatch` / `package-lock-version-mismatch` | `package.json` or the lockfile differs from the manifest. Restore the files and release through `npm run version`. |
+| `package-version-mismatch` / `package-lock-version-mismatch` | `package.json` or the lockfile differs from the manifest. Restore the files and release through `npm run release`. |
 | `repository-license-missing` / `repository-readme-missing` | Add `LICENSE` and `README.md` at the root. |
 | `workflow-pin-version-mismatch`, `workflow-pin-not-release` | A `uses: mnaoumov/obsidian-dev-toolkit/...@<pin>` line names another release than the installed toolkit. Run `npx update-workflow-pins` and commit it with the lockfile. |
 | `build-script-missing`, `build-script-not-toolkit` (warnings) | The directory rebuilds `main.js` with the `build` script. Make it run the toolkit's production build. |
@@ -59,7 +59,7 @@ Every stable release sets `minAppVersion` to the latest public desktop Obsidian,
 
 ## Releasing from a tag in CI instead
 
-Call the reusable workflow from `.github/workflows/release.yml` and pin it to the toolkit version in `package.json` (`uses: mnaoumov/obsidian-dev-toolkit/.github/workflows/obsidian-plugin-release.yml@<version>`, permissions `contents: write`, `id-token: write`, `attestations: write`). Bump `manifest.json`, `package.json` and `versions.json`, commit, push only the tag (`git push origin 1.2.3`), and push the branch once the workflow is green. The release notes are the tag's `CHANGELOG.md` section. A plugin that releases with `npm run version` needs only `obsidian-plugin-attest-release-assets.yml`.
+Call the reusable workflow from `.github/workflows/release.yml` and pin it to the toolkit version in `package.json` (`uses: mnaoumov/obsidian-dev-toolkit/.github/workflows/obsidian-plugin-release.yml@<version>`, permissions `contents: write`, `id-token: write`, `attestations: write`). Bump `manifest.json`, `package.json` and `versions.json`, commit, push only the tag (`git push origin 1.2.3`), and push the branch once the workflow is green. The release notes are the tag's `CHANGELOG.md` section. A plugin that releases with `npm run release` needs only `obsidian-plugin-attest-release-assets.yml`.
 
 ## Cutting the release in CI (bump mode)
 

@@ -149,7 +149,7 @@ await wrapCliTask(() =>
 
 The template ships this file as `scripts/check/check-reproducible.ts`; run it as `"check:reproducible": "jiti scripts/check/check-reproducible.ts"`. `--no-build` compares the output the last build left, for a run straight after the gate. Pass `distFolder` when your build writes elsewhere, `buildCommand` when it is not `npm run build`, or `outputPaths` to compare other files. Commit first: an uncommitted change is the most common difference, and the error lists the uncommitted files.
 
-The `esbuild` adapter sets `preserveSymlinks` while `NODE_PRESERVE_SYMLINKS` is `1`, so a bundle's `// node_modules/...` comments and source map paths stay the copy's own rather than the project's real folder. The `vite`, rollup, `webpack` and parcel adapters do not yet, so a build with one of them that is not minified can report such a path as a difference. The check is not part of `npm run version`: it builds the plugin twice, and a production build of the toolkit already carries no path of the build machine.
+The `esbuild` adapter sets `preserveSymlinks` while `NODE_PRESERVE_SYMLINKS` is `1`, so a bundle's `// node_modules/...` comments and source map paths stay the copy's own rather than the project's real folder. The `vite`, rollup, `webpack` and parcel adapters do not yet, so a build with one of them that is not minified can report such a path as a difference. The check is not part of `npm run release`: it builds the plugin twice, and a production build of the toolkit already carries no path of the build machine.
 
 ### Check the API Version Floor
 
@@ -236,7 +236,9 @@ const { options, versionUpdateType } = parseVersionArguments($arguments);
 await wrapCliTask(() => updateVersion(versionUpdateType, options));
 ```
 
-It accepts every flag of the generic release, plus the plugin flags below. When invoking via `npm run`, separate the flags with `--`, e.g. `npm run version -- patch --no-changelog-editing`:
+Wire it into `package.json` as the `release` script, `"release": "jiti scripts/version.ts"`. Do not name it `version`: `npm` runs a `version` script as a lifecycle hook of `npm version`, so the release preflight of `@mnaoumov/typescript-dev-toolkit` 14 and later refuses a `package.json` that still has one.
+
+It accepts every flag of the generic release, plus the plugin flags below. When invoking via `npm run`, separate the flags with `--`, e.g. `npm run release -- patch --no-changelog-editing`:
 
 | Flag | Effect |
 | --- | --- |

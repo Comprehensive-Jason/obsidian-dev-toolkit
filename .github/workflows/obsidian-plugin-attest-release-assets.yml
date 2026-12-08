@@ -1,7 +1,7 @@
 name: Obsidian Plugin Attest Release Assets
 
 # A reusable workflow that attests the build provenance of a published release's assets, for a plugin that releases
-# from the developer's machine with the toolkit's `npm run version`, which uploads the assets itself. A plugin that
+# from the developer's machine with the toolkit's `npm run release`, which uploads the assets itself. A plugin that
 # releases with `obsidian-plugin-release.yml` needs none of this: that workflow attests its own assets.
 #
 # The caller owns the trigger and the permissions, and pins the workflow to a release tag of the toolkit:

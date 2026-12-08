@@ -31,7 +31,7 @@ The first example also says, in prose, that the rectangle is a button, that clic
 
 - `src/demo-vault.no-app.integration.test.ts` calls `registerDemoVaultCoverageSuite({ rootFolder })` from `@mnaoumov/obsidian-dev-toolkit/demo-vault-coverage`: the authoring rules plus, with `configInterfaces` / `interfaces`, that every setting and API member is demonstrated. It runs in `npm run test:integration:no-app`, with no Obsidian.
 - `src/demo-vault-buttons.demo-vault.integration.test.ts` calls `registerDemoVaultButtonSuite()` from `@mnaoumov/obsidian-dev-toolkit/demo-vault-buttons`: it clicks every button in a real Obsidian. It needs a global setup built on `buildDemoVaultPopulate` and an `integration-tests:demo-vault` project, listed in `scripts/test-integration.ts`. Run it alone with `npx vitest run --project integration-tests:demo-vault`.
-- `npm run version` archives the vault into `dist/build/<plugin-id>-demo-vault.zip`, with the built plugin and `demo-vault-helper` injected, and attaches it to the release. `--no-demo-vault` skips it.
+- `npm run release` archives the vault into `dist/build/<plugin-id>-demo-vault.zip`, with the built plugin and `demo-vault-helper` injected, and attaches it to the release. `--no-demo-vault` skips it.
 - `npx archive-demo-vault` builds the same archive without a release, after `npm run build`.
 - `buildPluginDocsSite` from `@mnaoumov/obsidian-dev-toolkit/docs-site/plugin-docs-site` builds the vault into the plugin's `Starlight` documentation site: `00 Start.md` is the index, root notes are the guides, and a `code-button` note gets a try-me aside. `obsidian-dev-toolkit: docs-site: publish: false` in a note's frontmatter leaves it out of the site.
 

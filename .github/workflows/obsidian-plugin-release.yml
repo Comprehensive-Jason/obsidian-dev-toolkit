@@ -6,7 +6,7 @@ name: Obsidian Plugin Release
 # `manifest-beta.json` for a pre-release tag) and is built on the default branch, builds the plugin, archives
 # `demo-vault/` when there is one, attests the build provenance of every file in `dist/build` (`main.js`,
 # `manifest.json`, `styles.css` and the demo vault archive), and publishes a GitHub release carrying them, with the tag's
-# `CHANGELOG.md` section as its notes. Bump the version first (`npm version`, or the toolkit's `npm run version`, which
+# `CHANGELOG.md` section as its notes. Bump the version first (`npm version`, or the toolkit's `npm run release`, which
 # releases by itself and needs only `obsidian-plugin-attest-release-assets.yml`), then push the tag.
 #
 # Bump mode (`bump` set to `major`, `minor`, `patch`, a pre-release type or an exact version) cuts the release on CI, with
