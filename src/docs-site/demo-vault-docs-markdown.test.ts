@@ -152,8 +152,15 @@ describe('convertMarkdownLines', () => {
     expect(convertBody(line)).toBe(line);
   });
 
-  it('should render an unresolved link as its text, and leave an unresolved embed as written', () => {
-    expect(convertBody('[Gone](<Missing.md>) ![Gone](missing.png)')).toBe('Gone ![Gone](missing.png)');
+  it('should render an unresolved link or embed as its text', () => {
+    // An embed left as written would be read by Astro as an image to import, and fail the build with ImageNotFound.
+    expect(convertBody('[Gone](<Missing.md>) ![Gone](missing.png) ![](<../_assets/missing.png>) [[Missing]] ![[missing.png]]')).toBe(
+      'Gone Gone  Missing missing.png'
+    );
+  });
+
+  it('should embed an image whose alt text holds a code span', () => {
+    expect(convertBody('![Hops kept by `--- async ---`](<./image.png>)')).toBe('![Hops kept by `--- async ---`](/site/vault-files/image.png)');
   });
 
   it('should rewrite wikilinks by name, with aliases and escaped brackets', () => {
