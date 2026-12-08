@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 15.0.0
+
+This release has 1 breaking change and 2 fixes. 1 maintenance commit (tests, build, CI, refactoring, dependencies) is not listed.
+
+### Breaking changes
+
+- **deps:** take `@mnaoumov/typescript-dev-toolkit` 14 as a peer dependency
+
+### Fixed
+
+- **docs-site:** publish _assets attachments, and route folder and Index notes by their page
+- **docs-site:** resolve the destination of a demo-vault link reference definition
+
 ## 14.3.0
 
 This release has 1 new feature and 2 fixes. 2 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
