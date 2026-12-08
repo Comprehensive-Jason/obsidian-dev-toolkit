@@ -199,6 +199,9 @@ describe('convertMarkdownLines', () => {
       [self]: <#Local heading>
       [web]: https://example.com
       [missing]: <./Missing.md>
+      [empty]: <>
+      [rooted]: /docs/page/
+      [block]: <#^block-1>
     `)).toBe(dedent`
       | [\`topic\`][topic] | [scan][] |
 
@@ -207,6 +210,9 @@ describe('convertMarkdownLines', () => {
       [self]: #local-heading
       [web]: https://example.com
       [missing]: <./Missing.md>
+      [empty]: <>
+      [rooted]: /docs/page/
+      [block]: <#^block-1>
     `);
   });
 
