@@ -125,6 +125,27 @@ describe('planDemoVaultRoutes', () => {
     });
   });
 
+  it('should route a folder note and an Index note to the page their output file is served at', () => {
+    const routes = planDemoVaultRoutes(['Topics/!.md', 'Topics/Deep/Index.md', 'Topics/Deep/Other.md'], { basePath: BASE_PATH });
+    expect(Object.fromEntries(routes)).toEqual({
+      'Topics/!.md': { outputPath: 'vault/topics.md', route: '/obsidian-sample/vault/topics/', sidebarOrder: null },
+      'Topics/Deep/Index.md': { outputPath: 'vault/topics/deep/index.md', route: '/obsidian-sample/vault/topics/deep/', sidebarOrder: null },
+      'Topics/Deep/Other.md': { outputPath: 'vault/topics/deep/other.md', route: '/obsidian-sample/vault/topics/deep/other/', sidebarOrder: null }
+    });
+  });
+
+  it('should refuse two notes that would be served at the same route', () => {
+    expect(() => planDemoVaultRoutes(['Topics/!.md', 'Topics/Index.md'], { basePath: BASE_PATH })).toThrow(
+      'The demo-vault notes Topics/!.md and Topics/Index.md would both be served at /obsidian-sample/vault/topics/. Rename one of them.'
+    );
+  });
+
+  it('should refuse a vault-root note whose name gives no route', () => {
+    expect(() => planDemoVaultRoutes(['!.md'], { basePath: BASE_PATH })).toThrow(
+      'The demo-vault note !.md has no letter or digit in its name to route it by. Rename it, or set publish: false on it.'
+    );
+  });
+
   it('should refuse two notes that would be written to the same page', () => {
     expect(() => planDemoVaultRoutes(['01 Tags.md', '02 Tags.md'], { basePath: BASE_PATH })).toThrow(
       'The demo-vault notes 01 Tags.md and 02 Tags.md would both be written to guides/tags.md. Rename one of them.'
@@ -155,6 +176,28 @@ describe('generateDemoVaultDocs wikilink resolution', () => {
     });
 
     expect(readOutput('guides/feature.md')).toContain('[Note](../../vault/a/note/) [Note](../../vault/a/note/) Missing');
+  });
+
+  it('should copy an attachment under _assets that a note embeds, but never publish a note or script there', async () => {
+    writeVaultFile('01 Feature.md', '![Receipt](<_assets/attachments/receipt.png>) ![[photo.png]] [[Hidden note]]\n');
+    writeVaultFile('_assets/attachments/receipt.png', 'png');
+    writeVaultFile('_assets/images/photo.png', 'png');
+    writeVaultFile('_assets/Hidden note.md', 'hidden');
+    writeVaultFile('_assets/CodeScriptToolkit/demoSetup.ts', '');
+
+    const result = await generateDemoVaultDocs({
+      basePath: BASE_PATH,
+      contentDocsDirectory: join(folder, 'content'),
+      publicDirectory: join(folder, 'public'),
+      vaultDirectory: join(folder, 'vault')
+    });
+
+    expect([...result.routes.keys()]).toEqual(['01 Feature.md']);
+    expect(result.attachmentPaths).toEqual(['_assets/attachments/receipt.png', '_assets/images/photo.png']);
+    expect(readOutput('guides/feature.md')).toContain(
+      '![Receipt](/obsidian-sample/vault-files/_assets/attachments/receipt.png) ![](/obsidian-sample/vault-files/_assets/images/photo.png) Hidden note'
+    );
+    expect(readFileSync(join(folder, 'public', 'vault-files', '_assets', 'attachments', 'receipt.png'), 'utf-8')).toBe('png');
   });
 });
 

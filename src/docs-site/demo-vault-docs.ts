@@ -145,7 +145,9 @@ export interface PlanDemoVaultRoutesOptions {
  */
 export const DEMO_VAULT_FILES_DIRECTORY = 'vault-files';
 
+const ASSETS_FOLDER = '_assets';
 const DEFAULT_GUIDES_DIRECTORY = 'guides';
+const INDEX_ROUTE_SEGMENT = 'index';
 const DEFAULT_MATERIALS_DIRECTORY = 'vault';
 const DEFAULT_OPEN_VAULT_NOTE = 'README.md';
 const DEFAULT_START_NOTE = '00 Start.md';
@@ -248,6 +250,7 @@ export function planDemoVaultRoutes(notePaths: readonly string[], options: PlanD
 
   const routes = new Map<string, DemoVaultPageRoute>();
   const usedOutputPaths = new Map<string, string>();
+  const usedRoutes = new Map<string, string>();
   for (const notePath of [...notePaths].sort()) {
     const segments = notePath.split('/');
     const fileName = notePath.slice(notePath.lastIndexOf('/') + 1);
@@ -263,7 +266,13 @@ export function planDemoVaultRoutes(notePaths: readonly string[], options: PlanD
         ? OPEN_VAULT_SIDEBAR_ORDER
         : (leadingNumberMatch === null ? null : Number(getMandatoryNamedGroup(leadingNumberMatch, 'Number')));
     } else {
-      routeSegments = [materialsDirectory, ...segments.slice(0, -1).map((segment) => toRouteSegment(segment)), toRouteSegment(name)];
+      // A folder note (`!.md`, the name with no letter or digit) becomes its folder's page.
+      const nameSegment = toRouteSegment(name);
+      routeSegments = [materialsDirectory, ...segments.slice(0, -1).map((segment) => toRouteSegment(segment)), ...(nameSegment === '' ? [] : [nameSegment])];
+    }
+
+    if (routeSegments.includes('')) {
+      throw new Error(`The demo-vault note ${notePath} has no letter or digit in its name to route it by. Rename it, or set publish: false on it.`);
     }
 
     const outputPath = routeSegments.length === 0 ? 'index.md' : `${routeSegments.join('/')}.md`;
@@ -272,12 +281,18 @@ export function planDemoVaultRoutes(notePaths: readonly string[], options: PlanD
       throw new Error(`The demo-vault notes ${owner} and ${notePath} would both be written to ${outputPath}. Rename one of them.`);
     }
 
+    // Starlight serves a page file named `index.md` at its folder's route, so a note named `Index.md` is routed there,
+    // and its links are written relative to that route.
+    const routedSegments = routeSegments.at(-1) === INDEX_ROUTE_SEGMENT ? routeSegments.slice(0, -1) : routeSegments;
+    const route = `${base}/${routedSegments.map((segment) => `${segment}/`).join('')}`;
+    const routeOwner = usedRoutes.get(route);
+    if (routeOwner !== undefined) {
+      throw new Error(`The demo-vault notes ${routeOwner} and ${notePath} would both be served at ${route}. Rename one of them.`);
+    }
+
     usedOutputPaths.set(outputPath, notePath);
-    routes.set(notePath, {
-      outputPath,
-      route: `${base}/${routeSegments.map((segment) => `${segment}/`).join('')}`,
-      sidebarOrder
-    });
+    usedRoutes.set(route, notePath);
+    routes.set(notePath, { outputPath, route, sidebarOrder });
   }
 
   return routes;
@@ -325,8 +340,11 @@ async function listVaultFiles(vaultDirectory: string): Promise<string[]> {
 
     const relativeFolder = toPosixPath(entry.parentPath).slice(toPosixPath(vaultDirectory).length).replace(/^\//, '');
     const path = relativeFolder === '' ? entry.name : `${relativeFolder}/${entry.name}`;
-    // Obsidian's configuration and the demo setup scripts are the vault's machinery, not its content.
-    if (path.split('/').some((segment) => segment.startsWith('.') || segment === '_assets')) {
+    // Obsidian's configuration is the vault's machinery, not its content. `_assets` holds machinery too (the demo setup
+    // scripts) beside the attachments the notes embed, so a note there is never a page, while any other file there is
+    // copied to the site once a note links or embeds it.
+    const segments = path.split('/');
+    if (segments.some((segment) => segment.startsWith('.')) || (segments.includes(ASSETS_FOLDER) && isNotePath(path))) {
       continue;
     }
 

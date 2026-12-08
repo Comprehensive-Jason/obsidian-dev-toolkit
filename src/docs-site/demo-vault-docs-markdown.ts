@@ -705,8 +705,9 @@ function renderLink(params: RenderLinkParams): null | string {
   const target = context.resolveLink(safeDecode(pathPart), isWikilink);
   if (target === null) {
     // A link to a note the vault does not have renders as its text, the way Obsidian shows an unresolved link in
-    // reading view: the site has no page to send it to.
-    return isEmbed && !isWikilink ? null : text;
+    // reading view: the site has no page to send it to. An unresolved embed renders as its alt text too: left as
+    // written, its relative path is read by Astro as an image to import, and the whole build fails with ImageNotFound.
+    return text;
   }
 
   if (target.kind === 'note') {
