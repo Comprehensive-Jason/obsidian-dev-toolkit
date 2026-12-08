@@ -179,7 +179,25 @@ With `dry-run` on, `prepare` runs the release script with `--dry-run` as well an
 | `gate-command` | empty | The command that checks the plugin, as in CI. When it is empty, it is `<package manager> run gate`. |
 | `integration-command` | empty | A command run after the gate under a virtual display, such as `npm run test:integration:desktop`. Nothing runs when it is empty. |
 
-The tag and the branch are pushed with `GITHUB_TOKEN`, so a branch protection rule or ruleset that refuses that token's pushes to the default branch fails `publish-branch`. The release is public by then, so fast-forward the branch to the tag by hand. A push made with `GITHUB_TOKEN` starts no other workflow, so a tag-push release workflow beside this one does not release the tag again. The issues the release carries are not closed by the workflow, because that would put an `issues: write` token beside the plugin's installed dependencies.
+The tag and the branch are pushed with `GITHUB_TOKEN`, so a branch protection rule or ruleset that refuses that token's pushes to the default branch fails `publish-branch`. The release is public by then, so fast-forward the branch to the tag by hand. A push made with `GITHUB_TOKEN` starts no other workflow, so a tag-push release workflow beside this one does not release the tag again. The issues the release carries are not closed by the workflow, because that would put an `issues: write` token beside the plugin's installed dependencies; `release:ci` below closes them.
+
+### Start a release from your machine
+
+`release:ci` starts the workflow, follows the run it started and, once the run is green, closes the issues the release carries, the step the workflow leaves out. The template ships it as `scripts/version/release-ci.ts`; run it as `"release:ci": "jiti scripts/version/release-ci.ts"`:
+
+```bash
+npm run release:ci patch
+```
+
+It needs `gh` signed in with access to the repository, and `origin` pointing at it. It lists the workflow's dispatch runs, runs `gh workflow run release.yml -f bump=<bump>`, and follows the first run that was not listed before, so it never takes an older run for its own, printing each job's state as it changes. On green it takes the one tag that appeared on `origin` during the run, fetches it, and posts `Fixed in` / `Implemented in <release URL>` on each issue the release closes, with your own `gh` login. A failure to close an issue is printed and does not fail the command, because the release is already public.
+
+| Flag | Meaning |
+| --- | --- |
+| `--dry-run` | Sets the workflow's `dry-run` input. Nothing is published and no issue is closed. |
+| `--ref <branch>` | The branch to run the workflow file from. The workflow still releases the head of the default branch. |
+| `--workflow <file>` | The workflow file, when it is not `release.yml`. |
+
+It exits 0 when the release is published (or a dry run is green), 1 when the run is red, naming the failed jobs, and 2 when the arguments are wrong, the run could not be started, found or read, or its new tag could not be told. The logic is `releaseOnCi` (`@mnaoumov/obsidian-dev-toolkit/release-ci`) and the command is `runReleaseCiCli` (`@mnaoumov/obsidian-dev-toolkit/release-ci-cli`).
 
 ## Attest release assets
 
